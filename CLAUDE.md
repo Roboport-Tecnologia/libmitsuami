@@ -1,0 +1,40 @@
+# libmitsuami
+
+Packaging only. The C ABI lives in mitsuami (`crates/mitsuami-ffi`) and
+mitsuami-extras (`crates/mitsuami-extras-ffi`). Add or change functions
+there and regenerate their headers. Nothing here defines ABI code.
+
+## Layout
+
+- `Cargo.toml`, `src/lib.rs`: a `cdylib` named `mitsuami_c` that links the
+  FFI crates in. One library holds both, because two copies of mitsuami in
+  one process would be two cores. `cargo tree -i mitsuami` must show one.
+- `build.rs`: sets the soname (`libmitsuami.so.0`) and the macOS install
+  name, and copies the headers from `DEP_MITSUAMI_INCLUDE` and
+  `DEP_MITSUAMI_EXTRAS_INCLUDE` into `target[/<triple>]/<profile>/include/mitsuami/`.
+- `CMakeLists.txt` and `cmake/`, `meson.build` with `meson_options.txt` and
+  `include/mitsuami/meson.build`, `Makefile`, `mitsuami.pc.in`: the three
+  packagings. Each runs Cargo, then renames the library and adds the links.
+  Meson does this through `packaging/stage.py`.
+- `examples/`: one hello program, and a folder per way of building it.
+- `tests/build-systems.sh`: the packaging test.
+
+## Rules
+
+- Pass Cargo's target folder as `CARGO_TARGET_DIR`, never `--target-dir`.
+  `build.rs` finds the folder with `cargo metadata`, which can't see the
+  flag. `OUT_DIR` doesn't work for this, because `build.build-dir` (set on
+  the maintainer's machine) moves it out of the target folder.
+- `build.rs` writes a header only when its content changed, and gives the
+  copy the source's mtime. Otherwise Cargo, which dates a run from its
+  start, would rerun the script and relink on every build.
+- The version is `Cargo.toml`'s. CMake and the Makefile read it from there.
+  `meson.build` repeats it and the test checks they match. The soname
+  (`0`) is separate and changes only with the ABI.
+- Dependencies are exact: this library ships as a binary. The FFI crates
+  are path dependencies on the sibling checkouts (`../mitsuami`, branch
+  `c-api`; `../mitsuami-extras`, branch `c-header`) until those branches
+  are pushed, then git branches, then tags.
+- After touching the packaging, run `tests/build-systems.sh` and
+  `tests/build-systems.sh --extras`.
+- Commits: imperative, plain subjects. Tags are signed.

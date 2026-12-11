@@ -1,0 +1,163 @@
+# libmitsuami for CMake: through add_subdirectory or FetchContent, or
+# installed and found with find_package(mitsuami). Either way apps link
+# mitsuami::mitsuami. Cargo builds the library; this names it for C.
+cmake_minimum_required(VERSION 3.21)
+
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" _cargo_toml)
+string(REGEX MATCH "\nversion = \"([0-9.]+)\"" _ "${_cargo_toml}")
+project(mitsuami VERSION "${CMAKE_MATCH_1}" LANGUAGES C)
+
+option(MITSUAMI_EXTRAS "mitsuami-extras widgets too, in the same library" OFF)
+option(MITSUAMI_KDE "Qt Quick and Kirigami instead of GTK 4 on Linux" OFF)
+set(MITSUAMI_CARGO_PROFILE "release" CACHE STRING "The Cargo profile to build the library with")
+
+# PATH first, so rustup's cargo honours rust-toolchain.toml; rustup's
+# folders after it, for IDEs that start CMake without them on PATH.
+set(_cargo_paths "$ENV{HOME}/.cargo/bin")
+if(DEFINED ENV{CARGO_HOME})
+  list(PREPEND _cargo_paths "$ENV{CARGO_HOME}/bin")
+endif()
+find_program(CARGO cargo PATHS ${_cargo_paths} REQUIRED)
+include(GNUInstallDirs)
+
+set(MITSUAMI_SOVERSION 0)
+set(_features "")
+if(MITSUAMI_EXTRAS)
+  list(APPEND _features extras)
+endif()
+if(MITSUAMI_KDE)
+  list(APPEND _features kde)
+endif()
+list(JOIN _features "," _features)
+
+# Cargo's target folder goes in CARGO_TARGET_DIR, not --target-dir: the
+# build script finds it through `cargo metadata`, which can't see the flag.
+set(_cargo_dir "${CMAKE_CURRENT_BINARY_DIR}/cargo")
+if(MITSUAMI_CARGO_PROFILE STREQUAL "dev")
+  set(_built "${_cargo_dir}/debug")
+else()
+  set(_built "${_cargo_dir}/${MITSUAMI_CARGO_PROFILE}")
+endif()
+set(_stage "${CMAKE_CURRENT_BINARY_DIR}/stage")
+file(MAKE_DIRECTORY "${_stage}/lib" "${_stage}/include/mitsuami")
+
+# The names C build systems expect. On Windows the DLL keeps Cargo's name:
+# its import library records it (see README).
+set(_links "")
+if(WIN32)
+  set(_lib_name "mitsuami_c.dll")
+  set(_implib_name "mitsuami_c.lib")
+  set(_copy_lib
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/mitsuami_c.dll" "${_stage}/lib/${_lib_name}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/mitsuami_c.dll.lib" "${_stage}/lib/${_implib_name}")
+  set(_soname "")
+elseif(APPLE)
+  set(_lib_name "libmitsuami.dylib")
+  set(_copy_lib COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/libmitsuami_c.dylib" "${_stage}/lib/${_lib_name}")
+  set(_soname "@rpath/libmitsuami.dylib")
+else()
+  set(_lib_name "libmitsuami.so.${PROJECT_VERSION}")
+  set(_soname "libmitsuami.so.${MITSUAMI_SOVERSION}")
+  set(_links "${_soname}" "libmitsuami.so")
+  set(_copy_lib
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/libmitsuami_c.so" "${_stage}/lib/${_lib_name}"
+    COMMAND "${CMAKE_COMMAND}" -E create_symlink "${_lib_name}" "${_stage}/lib/${_soname}"
+    COMMAND "${CMAKE_COMMAND}" -E create_symlink "${_soname}" "${_stage}/lib/libmitsuami.so")
+endif()
+
+set(_headers mitsuami.h)
+if(MITSUAMI_EXTRAS)
+  list(APPEND _headers mitsuami_extras.h)
+endif()
+set(_copy_headers "")
+foreach(_h IN LISTS _headers)
+  list(APPEND _copy_headers
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/include/mitsuami/${_h}" "${_stage}/include/mitsuami/${_h}")
+endforeach()
+
+set(_byproducts "")
+foreach(_f IN LISTS _links)
+  list(APPEND _byproducts "${_stage}/lib/${_f}")
+endforeach()
+if(WIN32)
+  list(APPEND _byproducts "${_stage}/lib/${_implib_name}")
+endif()
+foreach(_h IN LISTS _headers)
+  list(APPEND _byproducts "${_stage}/include/mitsuami/${_h}")
+endforeach()
+
+# Runs Cargo on every build: it knows what changed, and is quick when
+# nothing did.
+add_custom_target(mitsuami_cargo ALL
+  COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${_cargo_dir}"
+          "${CARGO}" build --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
+          --profile "${MITSUAMI_CARGO_PROFILE}" --features "${_features}"
+  ${_copy_lib}
+  ${_copy_headers}
+  BYPRODUCTS "${_stage}/lib/${_lib_name}" ${_byproducts}
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  USES_TERMINAL
+  VERBATIM)
+
+add_library(mitsuami SHARED IMPORTED GLOBAL)
+set_target_properties(mitsuami PROPERTIES
+  IMPORTED_LOCATION "${_stage}/lib/${_lib_name}"
+  INTERFACE_INCLUDE_DIRECTORIES "${_stage}/include")
+if(_soname)
+  set_target_properties(mitsuami PROPERTIES IMPORTED_SONAME "${_soname}")
+endif()
+if(WIN32)
+  set_target_properties(mitsuami PROPERTIES IMPORTED_IMPLIB "${_stage}/lib/${_implib_name}")
+endif()
+add_dependencies(mitsuami mitsuami_cargo)
+add_library(mitsuami::mitsuami ALIAS mitsuami)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/mitsuamiHelpers.cmake")
+
+# Installed: the library with its links, the headers, a CMake package and
+# a pkg-config file. CMake 4.5 can be told the Cargo target makes the
+# files; earlier ones don't ask.
+set(_made_by "")
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+  set(_made_by BUILD_DEPENDS mitsuami_cargo)
+endif()
+if(WIN32)
+  install(PROGRAMS "${_stage}/lib/${_lib_name}" DESTINATION "${CMAKE_INSTALL_BINDIR}" ${_made_by})
+  install(FILES "${_stage}/lib/${_implib_name}" DESTINATION "${CMAKE_INSTALL_LIBDIR}" ${_made_by})
+else()
+  set(_lib_files "${_stage}/lib/${_lib_name}")
+  foreach(_l IN LISTS _links)
+    list(APPEND _lib_files "${_stage}/lib/${_l}")
+  endforeach()
+  install(PROGRAMS ${_lib_files} DESTINATION "${CMAKE_INSTALL_LIBDIR}" ${_made_by})
+endif()
+list(TRANSFORM _headers PREPEND "${_stage}/include/mitsuami/")
+install(FILES ${_headers} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/mitsuami" ${_made_by})
+
+include(CMakePackageConfigHelpers)
+set(_cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/mitsuami")
+if(WIN32)
+  set(MITSUAMI_INSTALLED_LOCATION "${CMAKE_INSTALL_BINDIR}/${_lib_name}")
+  set(MITSUAMI_INSTALLED_IMPLIB "${CMAKE_INSTALL_LIBDIR}/${_implib_name}")
+else()
+  set(MITSUAMI_INSTALLED_LOCATION "${CMAKE_INSTALL_LIBDIR}/${_lib_name}")
+  set(MITSUAMI_INSTALLED_IMPLIB "")
+endif()
+set(MITSUAMI_INSTALLED_SONAME "${_soname}")
+configure_package_config_file(cmake/mitsuamiConfig.cmake.in
+  "${CMAKE_CURRENT_BINARY_DIR}/mitsuamiConfig.cmake"
+  INSTALL_DESTINATION "${_cmake_dir}")
+# 0.x: a new minor version may break the ABI, as the soname says.
+write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/mitsuamiConfigVersion.cmake"
+  COMPATIBILITY SameMinorVersion)
+install(FILES
+  "${CMAKE_CURRENT_BINARY_DIR}/mitsuamiConfig.cmake"
+  "${CMAKE_CURRENT_BINARY_DIR}/mitsuamiConfigVersion.cmake"
+  cmake/mitsuamiHelpers.cmake
+  DESTINATION "${_cmake_dir}")
+
+set(prefix "${CMAKE_INSTALL_PREFIX}")
+set(libdir "${CMAKE_INSTALL_FULL_LIBDIR}")
+set(includedir "${CMAKE_INSTALL_FULL_INCLUDEDIR}")
+set(version "${PROJECT_VERSION}")
+configure_file(mitsuami.pc.in mitsuami.pc @ONLY)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/mitsuami.pc" DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")

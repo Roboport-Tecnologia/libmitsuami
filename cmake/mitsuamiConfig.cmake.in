@@ -1,0 +1,21 @@
+# find_package(mitsuami): the installed libmitsuami as mitsuami::mitsuami.
+@PACKAGE_INIT@
+
+set(mitsuami_EXTRAS @MITSUAMI_EXTRAS@)
+
+if(NOT TARGET mitsuami::mitsuami)
+  add_library(mitsuami::mitsuami SHARED IMPORTED)
+  set_target_properties(mitsuami::mitsuami PROPERTIES
+    IMPORTED_LOCATION "${PACKAGE_PREFIX_DIR}/@MITSUAMI_INSTALLED_LOCATION@"
+    INTERFACE_INCLUDE_DIRECTORIES "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_INCLUDEDIR@")
+  if(NOT "@MITSUAMI_INSTALLED_SONAME@" STREQUAL "")
+    set_target_properties(mitsuami::mitsuami PROPERTIES IMPORTED_SONAME "@MITSUAMI_INSTALLED_SONAME@")
+  endif()
+  if(NOT "@MITSUAMI_INSTALLED_IMPLIB@" STREQUAL "")
+    set_target_properties(mitsuami::mitsuami PROPERTIES
+      IMPORTED_IMPLIB "${PACKAGE_PREFIX_DIR}/@MITSUAMI_INSTALLED_IMPLIB@")
+  endif()
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/mitsuamiHelpers.cmake")
+check_required_components(mitsuami)

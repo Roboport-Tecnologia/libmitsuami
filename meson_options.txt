@@ -1,0 +1,6 @@
+option('extras', type: 'boolean', value: false,
+  description: 'mitsuami-extras widgets too, in the same library')
+option('kde', type: 'boolean', value: false,
+  description: 'Qt Quick and Kirigami instead of GTK 4 on Linux')
+option('cargo_profile', type: 'string', value: 'release',
+  description: 'The Cargo profile to build the library with')

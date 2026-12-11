@@ -1,0 +1,127 @@
+#!/bin/sh
+# Builds libmitsuami with each build system, installs it into a scratch
+# prefix, and builds and runs examples/hello against it every way an app
+# can use it: CMake (find_package, add_subdirectory, FetchContent), Meson
+# (pkg-config, subproject) and make (pkg-config).
+#
+#   tests/build-systems.sh [--extras] [scratch folder]
+#
+# Linux and macOS. The scratch folder defaults to a new temporary one.
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+extras=0
+if [ "${1:-}" = --extras ]; then
+    extras=1
+    shift
+fi
+work=${1:-$(mktemp -d)}
+mkdir -p "$work"
+echo "scratch: $work"
+# Installs start empty, so they show what this run installed.
+rm -rf "$work/make/prefix" "$work/cmake/prefix" "$work/meson/prefix"
+
+cmake_extras=-DMITSUAMI_EXTRAS=$( [ $extras = 1 ] && echo ON || echo OFF )
+meson_extras=-Dextras=$( [ $extras = 1 ] && echo true || echo false )
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -n 1)
+
+fail() {
+    echo "FAIL: $*" >&2
+    exit 1
+}
+
+# Runs a built hello with its prefix's lib folder on the loader's path, if
+# it has one (the CMake builds carry an rpath and don't need it).
+run() {
+    out=$(LD_LIBRARY_PATH="${2:-}" DYLD_LIBRARY_PATH="${2:-}" "$1") || fail "$1 didn't run"
+    case $out in
+        "mitsuami "*) echo "ok: $1: $out" ;;
+        *) fail "$1 printed: $out" ;;
+    esac
+}
+
+# What an install holds, whichever build system made it.
+check_install() {
+    prefix=$1
+    lib=$prefix/lib
+    [ -d "$lib" ] || lib=$prefix/lib64
+    if [ "$(uname -s)" = Darwin ]; then
+        [ -f "$lib/libmitsuami.dylib" ] || fail "$prefix: no libmitsuami.dylib"
+    else
+        [ -f "$lib/libmitsuami.so.$version" ] || fail "$prefix: no libmitsuami.so.$version"
+        [ "$(readlink "$lib/libmitsuami.so.0")" = "libmitsuami.so.$version" ] || fail "$prefix: libmitsuami.so.0 link"
+        [ "$(readlink "$lib/libmitsuami.so")" = libmitsuami.so.0 ] || fail "$prefix: libmitsuami.so link"
+        soname=$(readelf -d "$lib/libmitsuami.so.$version" | sed -n 's/.*SONAME.*\[\(.*\)\]/\1/p')
+        [ "$soname" = libmitsuami.so.0 ] || fail "$prefix: soname is $soname"
+    fi
+    [ -f "$prefix/include/mitsuami/mitsuami.h" ] || fail "$prefix: no mitsuami.h"
+    if [ $extras = 1 ]; then
+        [ -f "$prefix/include/mitsuami/mitsuami_extras.h" ] || fail "$prefix: no mitsuami_extras.h"
+    else
+        [ ! -e "$prefix/include/mitsuami/mitsuami_extras.h" ] || fail "$prefix: mitsuami_extras.h without extras"
+    fi
+    pc=$lib/pkgconfig/mitsuami.pc
+    [ "$(PKG_CONFIG_PATH=$lib/pkgconfig pkg-config --modversion mitsuami)" = "$version" ] || fail "$pc: version"
+    echo "ok: $prefix holds the library, its headers and mitsuami.pc"
+}
+
+meson_version=$(sed -n "s/^  version: '\([^']*\)'.*/\1/p" "$root/meson.build")
+[ "$meson_version" = "$version" ] || fail "meson.build says $meson_version, Cargo.toml $version"
+
+echo "== make"
+make -C "$root" STAGE="$work/make/stage" CARGO_DIR="$work/make/cargo" EXTRAS=$extras \
+    install PREFIX="$work/make/prefix"
+check_install "$work/make/prefix"
+mkdir -p "$work/make/example"
+PKG_CONFIG_PATH="$work/make/prefix/lib/pkgconfig" \
+    make -C "$root/examples/make" -B hello
+mv "$root/examples/make/hello" "$work/make/example/hello"
+run "$work/make/example/hello" "$work/make/prefix/lib"
+
+echo "== cmake"
+cmake -S "$root" -B "$work/cmake/build" -DCMAKE_INSTALL_PREFIX="$work/cmake/prefix" \
+    -DCMAKE_INSTALL_LIBDIR=lib "$cmake_extras"
+cmake --build "$work/cmake/build"
+cmake --install "$work/cmake/build"
+check_install "$work/cmake/prefix"
+
+cmake -S "$root/examples/cmake-find-package" -B "$work/cmake/find-package" \
+    -DCMAKE_PREFIX_PATH="$work/cmake/prefix"
+cmake --build "$work/cmake/find-package"
+run "$work/cmake/find-package/hello"
+
+cmake -S "$root/examples/cmake-subdirectory" -B "$work/cmake/subdirectory" "$cmake_extras"
+cmake --build "$work/cmake/subdirectory"
+run "$work/cmake/subdirectory/hello"
+
+cmake -S "$root/examples/cmake-fetchcontent" -B "$work/cmake/fetchcontent" \
+    -DFETCHCONTENT_SOURCE_DIR_MITSUAMI="$root" "$cmake_extras"
+cmake --build "$work/cmake/fetchcontent"
+run "$work/cmake/fetchcontent/hello"
+
+echo "== meson"
+meson setup --wipe "$work/meson/build" "$root" --prefix="$work/meson/prefix" --libdir=lib "$meson_extras" \
+    || meson setup "$work/meson/build" "$root" --prefix="$work/meson/prefix" --libdir=lib "$meson_extras"
+meson install -C "$work/meson/build"
+check_install "$work/meson/prefix"
+
+PKG_CONFIG_PATH="$work/meson/prefix/lib/pkgconfig" \
+    meson setup --reconfigure "$work/meson/pkg-config" "$root/examples/meson" \
+    || PKG_CONFIG_PATH="$work/meson/prefix/lib/pkgconfig" meson setup "$work/meson/pkg-config" "$root/examples/meson"
+meson compile -C "$work/meson/pkg-config"
+run "$work/meson/pkg-config/hello" "$work/meson/prefix/lib"
+
+# A copy of the example with this checkout as its subproject, and no
+# pkg-config file to find, so the fallback is what's tested.
+rm -rf "$work/meson/subproject-src"
+mkdir -p "$work/meson/subproject-src/example/subprojects" "$work/meson/subproject-src/hello"
+cp "$root/examples/meson/meson.build" "$work/meson/subproject-src/example/"
+cp "$root/examples/hello/hello.c" "$work/meson/subproject-src/hello/"
+ln -s "$root" "$work/meson/subproject-src/example/subprojects/mitsuami"
+rm -rf "$work/meson/subproject"
+PKG_CONFIG_PATH= meson setup "$work/meson/subproject" "$work/meson/subproject-src/example" \
+    --force-fallback-for=mitsuami "-Dmitsuami:${meson_extras#-D}"
+meson compile -C "$work/meson/subproject"
+run "$work/meson/subproject/hello"
+
+echo "all build systems ok"

@@ -1,0 +1,76 @@
+# libmitsuami for Meson: as a subproject (dependency('mitsuami') finds it
+# through override_dependency) or installed, with a pkg-config file.
+# Cargo builds the library; packaging/stage.py names it for C.
+project('mitsuami', 'c',
+  version: '0.1.0', # Cargo.toml's; tests/build-systems.sh checks they match
+  meson_version: '>= 1.1',
+  license: 'MIT OR Apache-2.0',
+)
+
+if host_machine.system() == 'windows'
+  error('Meson builds of libmitsuami are Linux, the BSDs and macOS only for now; use CMake on Windows')
+endif
+
+python = import('python').find_installation()
+stage = files('packaging/stage.py')
+cargo_dir = meson.current_build_dir() / 'cargo'
+profile = get_option('cargo_profile')
+
+features = []
+if get_option('extras')
+  features += 'extras'
+endif
+if get_option('kde')
+  features += 'kde'
+endif
+
+version = meson.project_version()
+soversion = '0'
+if host_machine.system() == 'darwin'
+  lib_outputs = ['libmitsuami.dylib']
+  lib_install = [get_option('libdir')]
+  link_index = 0
+else
+  lib_outputs = ['libmitsuami.so.' + version, 'libmitsuami.so.' + soversion, 'libmitsuami.so']
+  # Meson would install the links as copies, so they're made below.
+  lib_install = [get_option('libdir'), false, false]
+  link_index = 2
+  install_symlink('libmitsuami.so.' + soversion,
+    pointing_to: 'libmitsuami.so.' + version, install_dir: get_option('libdir'))
+  install_symlink('libmitsuami.so',
+    pointing_to: 'libmitsuami.so.' + soversion, install_dir: get_option('libdir'))
+endif
+
+lib = custom_target('libmitsuami',
+  output: lib_outputs,
+  command: [python, stage, 'lib', '@OUTDIR@', '--target-dir', cargo_dir,
+            '--profile', profile, '--features', ','.join(features)],
+  # Cargo knows what changed; it's quick when nothing did.
+  build_always_stale: true,
+  console: true,
+  install: true,
+  install_dir: lib_install,
+)
+
+# The headers, in <build>/include/mitsuami, so <mitsuami/mitsuami.h>
+# resolves in a subproject build as it does once installed.
+subdir('include/mitsuami')
+
+mitsuami_dep = declare_dependency(
+  link_with: lib[link_index],
+  include_directories: include_directories('include'),
+  sources: headers,
+)
+meson.override_dependency('mitsuami', mitsuami_dep)
+
+pc = configuration_data()
+pc.set('prefix', get_option('prefix'))
+pc.set('libdir', get_option('prefix') / get_option('libdir'))
+pc.set('includedir', get_option('prefix') / get_option('includedir'))
+pc.set('version', version)
+configure_file(
+  input: 'mitsuami.pc.in',
+  output: 'mitsuami.pc',
+  configuration: pc,
+  install_dir: get_option('libdir') / 'pkgconfig',
+)

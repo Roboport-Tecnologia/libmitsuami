@@ -1,0 +1,9 @@
+prefix=@prefix@
+libdir=@libdir@
+includedir=@includedir@
+
+Name: mitsuami
+Description: Native UIs on every platform, from C: mitsuami's C ABI
+Version: @version@
+Libs: -L${libdir} -lmitsuami
+Cflags: -I${includedir}
