@@ -15,7 +15,9 @@ const SOVERSION: &str = "0";
 
 fn main() {
     match env::var("CARGO_CFG_TARGET_OS").unwrap_or_default().as_str() {
-        "macos" => println!("cargo:rustc-cdylib-link-arg=-Wl,-install_name,@rpath/libmitsuami.dylib"),
+        "macos" => {
+            println!("cargo:rustc-cdylib-link-arg=-Wl,-install_name,@rpath/libmitsuami.dylib")
+        }
         "linux" | "freebsd" | "openbsd" | "netbsd" => {
             println!("cargo:rustc-cdylib-link-arg=-Wl,-soname,libmitsuami.so.{SOVERSION}")
         }
@@ -31,20 +33,23 @@ fn main() {
 
     let extras_header = dest.join("mitsuami_extras.h");
     if env::var_os("CARGO_FEATURE_EXTRAS").is_some() {
-        match env::var("DEP_MITSUAMI_EXTRAS_INCLUDE") {
-            Ok(dir) => copy_header(Path::new(&dir), &dest, "mitsuami_extras.h"),
-            // The pinned mitsuami-extras-ffi predates its header.
-            Err(_) => println!(
-                "cargo:warning=mitsuami-extras-ffi publishes no header yet (links = \"mitsuami-extras\"); \
-                 mitsuami_extras.h isn't installed"
-            ),
-        }
+        let extras = env::var("DEP_MITSUAMI_EXTRAS_INCLUDE").expect(
+            "mitsuami-extras-ffi publishes its include folder (links = \"mitsuami-extras\")",
+        );
+        copy_header(Path::new(&extras), &dest, "mitsuami_extras.h");
     } else {
-        // Left over from an extras build: the header is there only with the feature.
+        // Left over from an extras build: the header is there only with the
+        // feature. Each feature set's run is cached, so after an extras
+        // build this one wouldn't run again to remove it: watching the
+        // folder makes it.
         let _ = fs::remove_file(&extras_header);
+        println!("cargo:rerun-if-changed={}", dest.display());
     }
 
     println!("cargo:rerun-if-changed=build.rs");
+    // A run is cached by build folder, which `build.build-dir` can share
+    // between target folders: a new one needs its own copies.
+    println!("cargo:rerun-if-env-changed=CARGO_TARGET_DIR");
     println!("cargo:rerun-if-env-changed=DEP_MITSUAMI_INCLUDE");
     println!("cargo:rerun-if-env-changed=DEP_MITSUAMI_EXTRAS_INCLUDE");
 }
@@ -56,7 +61,10 @@ fn main() {
 /// `cargo metadata`, which knows every setting that moves it.
 fn profile_dir() -> PathBuf {
     let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
-    let profile_out = out.ancestors().nth(3).expect("OUT_DIR is <profile>/build/<crate>/out");
+    let profile_out = out
+        .ancestors()
+        .nth(3)
+        .expect("OUT_DIR is <profile>/build/<crate>/out");
     let profile = profile_out.file_name().expect("a profile folder");
     let triple = env::var("TARGET").expect("TARGET");
     let cross = profile_out.parent().and_then(Path::file_name) == Some(triple.as_ref());
@@ -71,24 +79,56 @@ fn profile_dir() -> PathBuf {
 
 fn target_dir() -> PathBuf {
     let cargo = env::var("CARGO").expect("CARGO");
-    let manifest = Path::new(&env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let manifest =
+        Path::new(&env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR")).join("Cargo.toml");
     let output = std::process::Command::new(cargo)
-        .args(["metadata", "--format-version", "1", "--no-deps", "--offline", "--manifest-path"])
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--no-deps",
+            "--offline",
+            "--manifest-path",
+        ])
         .arg(&manifest)
         .output()
         .expect("run cargo metadata");
-    assert!(output.status.success(), "cargo metadata: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "cargo metadata: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     // Its JSON has one "target_directory" string; reading it by hand keeps
     // the build script free of dependencies.
     let json = String::from_utf8(output.stdout).expect("UTF-8 metadata");
     let key = "\"target_directory\":\"";
     let start = json.find(key).expect("target_directory in cargo metadata") + key.len();
-    let end = start + json[start..].find('"').expect("the end of target_directory");
+    let end = start
+        + json[start..]
+            .find('"')
+            .expect("the end of target_directory");
     PathBuf::from(json[start..end].replace("\\\\", "\\"))
 }
 
 fn copy_header(src_dir: &Path, dest: &Path, name: &str) {
     let src = src_dir.join("mitsuami").join(name);
+    let to = dest.join(name);
     println!("cargo:rerun-if-changed={}", src.display());
-    fs::copy(&src, dest.join(name)).unwrap_or_else(|e| panic!("copy {}: {e}", src.display()));
+    // Watched too, so a copy that's removed or edited is put back.
+    println!("cargo:rerun-if-changed={}", to.display());
+    let text = fs::read(&src).unwrap_or_else(|e| panic!("read {}: {e}", src.display()));
+    if fs::read(&to).ok().as_deref() == Some(text.as_slice()) {
+        return;
+    }
+    fs::write(&to, text).unwrap_or_else(|e| panic!("write {}: {e}", to.display()));
+    // With the source's mtime: Cargo dates this run from its start, so a
+    // copy dated now would look changed and run it once more.
+    let modified = fs::metadata(&src)
+        .and_then(|m| m.modified())
+        .expect("the header's mtime");
+    fs::File::options()
+        .write(true)
+        .open(&to)
+        .and_then(|f| f.set_modified(modified))
+        .unwrap_or_else(|e| panic!("date {}: {e}", to.display()));
 }

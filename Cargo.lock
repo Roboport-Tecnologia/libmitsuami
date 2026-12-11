@@ -755,7 +755,6 @@ dependencies = [
 [[package]]
 name = "mitsuami-extras"
 version = "0.1.0"
-source = "git+https://github.com/Roboport-Tecnologia/mitsuami-extras?rev=64867b0c6f9caf419ddb6f55702c175b993f9eab#64867b0c6f9caf419ddb6f55702c175b993f9eab"
 dependencies = [
  "mitsuami",
 ]
@@ -763,7 +762,6 @@ dependencies = [
 [[package]]
 name = "mitsuami-extras-ffi"
 version = "0.1.0"
-source = "git+https://github.com/Roboport-Tecnologia/mitsuami-extras?rev=64867b0c6f9caf419ddb6f55702c175b993f9eab#64867b0c6f9caf419ddb6f55702c175b993f9eab"
 dependencies = [
  "mitsuami",
  "mitsuami-extras",
