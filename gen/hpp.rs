@@ -477,9 +477,12 @@ impl Gen<'_> {
                 let ty = self.cpp_type(m);
                 let setter = format!("set{}{}", m.name[..1].to_ascii_uppercase(), &m.name[1..]);
                 if m.array.is_empty() {
-                    let param = Decl { ty, ..m.clone() }.declare("value");
+                    // `<member>_`, as Vulkan-Hpp names it: a parameter named
+                    // after another member hides it, which MSVC warns about.
+                    let arg = format!("{}_", m.name);
+                    let param = Decl { ty, ..m.clone() }.declare(&arg);
                     self.line(format!(
-                        "    {name} &{setter}({param}) {{ this->{} = value; return *this; }}",
+                        "    {name} &{setter}({param}) {{ this->{} = {arg}; return *this; }}",
                         m.name
                     ));
                 }
@@ -1740,10 +1743,11 @@ template <class E> E Answer<E>::await_resume()
 {
     if (MIMI_FAILED(result_)) {
         check(result_, function_);
-        E failed{};
-        failed.type = EventTraits<E>::type;
-        failed.outcome = MIMI_REQUEST_OUTCOME_FAILED;
-        return failed;
+        // Not `failed`, a name apps use for globals, which MSVC warns this would hide.
+        E failedAnswer{};
+        failedAnswer.type = EventTraits<E>::type;
+        failedAnswer.outcome = MIMI_REQUEST_OUTCOME_FAILED;
+        return failedAnswer;
     }
     return answer_;
 }
