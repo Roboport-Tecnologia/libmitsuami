@@ -93,6 +93,8 @@ pub struct Enum {
 #[derive(Clone, Debug)]
 pub struct Command {
     pub name: String,
+    /// For a call that makes a request: its answer event's structure type.
+    pub answer: Option<String>,
     /// From `mimi.xml`, not an extension's fragment.
     pub core: bool,
     pub params: Vec<Decl>,
@@ -210,6 +212,7 @@ impl Registry {
                 self.names.push(name.clone());
                 self.commands.push(Command {
                     name,
+                    answer: command.attribute("answer").map(str::to_string),
                     core,
                     params: children(command, "param").map(decl).collect(),
                 });

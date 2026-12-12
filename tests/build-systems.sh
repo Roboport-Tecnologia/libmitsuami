@@ -132,14 +132,16 @@ ${CXX:-c++} -std=c++20 $strict -fno-exceptions -DMIMI_HPP_NO_EXCEPTIONS -o "$wor
     || fail "counter.cpp doesn't build without exceptions"
 echo "ok: the counters build"
 
-# The wrappers, run: tests/helpers.c, tests/cxx17.cpp and (with extras)
+# The wrappers, run: tests/helpers.c, tests/cxx17.cpp, tests/requests.cpp and (with extras)
 # tests/extras_helpers.c and tests/extras.cpp make a window and exit on a timer, on a Broadway
 # display (GTK's in-memory one) so nothing opens on the desktop.
 ${CC:-cc} -std=c99 $strict -o "$work/make/example/helpers" "$root/tests/helpers.c" $(pc --cflags --libs mitsuami) \
     || fail "tests/helpers.c doesn't build"
 ${CXX:-c++} -std=c++17 $strict -o "$work/make/example/cxx17" "$root/tests/cxx17.cpp" $(pc --cflags --libs mitsuami++) \
     || fail "tests/cxx17.cpp doesn't build as C++17"
-wrapper_tests="helpers cxx17"
+${CXX:-c++} -std=c++20 $strict -o "$work/make/example/requests" "$root/tests/requests.cpp" \
+    $(pc --cflags --libs mitsuami++) || fail "tests/requests.cpp doesn't build"
+wrapper_tests="helpers cxx17 requests"
 if [ $extras = 1 ]; then
     ${CC:-cc} -std=c99 $strict -o "$work/make/example/extras_helpers" "$root/tests/extras_helpers.c" \
         $(pc --cflags --libs mitsuami) || fail "tests/extras_helpers.c doesn't build"

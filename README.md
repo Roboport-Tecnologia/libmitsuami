@@ -143,6 +143,20 @@ return app.run();
 - `mimi::Layout` names each field it's given in the mask, so it's exact
   for a change as for a new node.
 - `mimi::Timer`, from `app.timer(ms, f)`, stops when it's destroyed.
+- A call that makes a request takes a handler for its one answer, and
+  gives a `mimi::Request` to `cancel()`:
+  `app.showAlert(info, [](const mimi::AlertAnsweredEvent &answer) {...})`.
+  In C++20 it's awaitable without the handler, in any coroutine;
+  `mimi::Task` is one a handler can start, and an exception escaping it
+  ends the loop and `run()` throws it:
+
+  ```cpp
+  app.onReady([&]() -> mimi::Task {
+      mimi::ClipboardTextReceivedEvent text = co_await app.requestClipboardText();
+      if (text.outcome == MIMI_REQUEST_OUTCOME_COMPLETED)
+          label.setText(text.text);  // valid until the coroutine next suspends
+  });
+  ```
 - A failed call throws `mimi::Error`, with its result. Define
   `MIMI_HPP_NO_EXCEPTIONS` and it returns the `mimi::Result` instead, a
   failed create gives a null node, and the debug messenger says why. An

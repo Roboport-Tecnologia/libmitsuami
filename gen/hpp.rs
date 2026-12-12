@@ -41,7 +41,11 @@ impl Gen<'_> {
         g.layout();
         g.out.push_str(NODE_HEAD);
         g.kinds();
-        g.out.push_str(APP);
+        let (app_requests, definitions) = g.requests();
+        g.out.push_str(
+            &APP.replace("/*@APP_REQUESTS@*/\n", &app_requests)
+                .replace("/*@REQUEST_DEFINITIONS@*/\n", &definitions),
+        );
         g.out.push_str("} // namespace mimi\n\n#endif\n");
         std::mem::take(&mut g.out)
     }
@@ -258,7 +262,7 @@ struct Gen<'r> {
 }
 
 /// What the fixed parts of the header declare.
-const FIXED: [&str; 12] = [
+const FIXED: &[&str] = &[
     "Flags",
     "Error",
     "Node",
@@ -271,6 +275,9 @@ const FIXED: [&str; 12] = [
     "check",
     "Result",
     "instanceOf",
+    "Request",
+    "Task",
+    "Answer",
 ];
 
 impl Gen<'_> {
@@ -636,6 +643,7 @@ impl Gen<'_> {
         for e in events.iter().filter(|e| self.event_for_all(e)) {
             self.event_method(&mut node, e, "Node");
         }
+        node.push_str(&self.node_requests());
         self.out
             .push_str(&format!("{NODE_CLASS_HEAD}{node}{NODE_CLASS_TAIL}"));
 
@@ -673,6 +681,176 @@ impl Gen<'_> {
                 kind.name
             ));
         }
+    }
+
+    /// The core's calls that make a request, as (method, answer event,
+    /// whether it's on a node, C++ parameters, call arguments with `{self}`
+    /// for the instance or node).
+    fn request_calls(&self) -> Vec<RequestCall> {
+        let mut calls = Vec::new();
+        for c in self
+            .r
+            .commands
+            .iter()
+            .filter(|c| c.core && c.answer.is_some())
+        {
+            let answer = c.answer.as_deref().expect("checked");
+            let event = self
+                .r
+                .structs
+                .iter()
+                .find(|s| s.type_value() == Some(answer))
+                .unwrap_or_else(|| panic!("{}'s answer {answer} is no event", c.name))
+                .name
+                .clone();
+            let on_node = match c.params[0].base.as_str() {
+                "MimiInstance" => false,
+                "MimiNode" => true,
+                other => panic!("{} makes a request from a {other}", c.name),
+            };
+            let mut params = Vec::new();
+            let mut args = vec!["{self}".to_string()];
+            for p in &c.params[1..] {
+                if p.base == "MimiRequest" && p.pointer() {
+                    args.push("{request}".into());
+                } else if p.name == "userData" && p.base == "void" {
+                    args.push("nullptr".into());
+                } else if let Some(s) = self
+                    .r
+                    .structure(&p.base)
+                    .filter(|s| p.pointer() && s.core && self.wrapped(s))
+                {
+                    params.push((
+                        format!("const {} &{}", Self::short(&s.name), p.name),
+                        p.name.clone(),
+                    ));
+                    args.push(format!("{}.c()", p.name));
+                } else {
+                    params.push((p.declare(&p.name), p.name.clone()));
+                    args.push(p.name.clone());
+                }
+            }
+            let method = c.name.strip_prefix("mimi").expect("mimi…");
+            calls.push(RequestCall {
+                command: c.name.clone(),
+                method: method[..1].to_ascii_lowercase() + &method[1..],
+                event,
+                on_node,
+                params,
+                args,
+            });
+        }
+        calls
+    }
+
+    /// A struct the header wraps (and so has `.c()`).
+    fn wrapped(&self, s: &Struct) -> bool {
+        (s.type_value().is_some() || s.name.ends_with("Info"))
+            && !s.returned_only
+            && !s.name.starts_with("MimiEventData")
+    }
+
+    /// The App's request methods (in its class) and the definitions after
+    /// it: the awaitables, and the node's methods.
+    fn requests(&self) -> (String, String) {
+        let mut app = String::new();
+        let mut defs = String::new();
+        for call in self.request_calls() {
+            let RequestCall {
+                command,
+                method,
+                event,
+                on_node,
+                params,
+                args,
+            } = &call;
+            let decls: Vec<&str> = params.iter().map(|(d, _)| d.as_str()).collect();
+            let with_f = decls
+                .iter()
+                .copied()
+                .chain(["F f"])
+                .collect::<Vec<_>>()
+                .join(", ");
+            let decls = decls.join(", ");
+            let (owner, this, inst) = if *on_node {
+                ("Node", "node_", "app_->")
+            } else {
+                ("App", "instance_", "this->")
+            };
+            let call_args = args
+                .join(", ")
+                .replace("{self}", this)
+                .replace("{request}", "&request");
+            // The callback form.
+            let callback = format!(
+                "    MimiRequest request = MIMI_NULL_HANDLE;\n    MimiResult result = {command}({call_args});\n    return {inst}request<{event}>(result, request, \"{command}\", std::move(f));\n"
+            );
+            // The awaitable: what it's called with, copied, as the call is
+            // made when it's awaited.
+            let captures: Vec<String> = std::iter::once(format!("self = {this}"))
+                .chain(params.iter().map(|(_, n)| n.clone()))
+                .collect();
+            let await_args = args
+                .join(", ")
+                .replace("{self}", "self")
+                .replace("{request}", "request");
+            let app_ref = if *on_node { "*app_" } else { "*this" };
+            let awaitable = format!(
+                "    return detail::Answer<{event}>({app_ref}, [{caps}](MimiRequest *request) {{ return {command}({await_args}); }}, \"{command}\");\n",
+                caps = captures.join(", ")
+            );
+            let doc = format!(
+                "    /** `{command}`: calls `f` with its answer (`const {event} &`) or with nothing, once.\n        Awaited without `f` (C++20), it gives the answer. */\n"
+            );
+            let konst = if *on_node { " const" } else { "" };
+            if *on_node {
+                // Declared in Node, defined once App is complete.
+                let _ = write!(
+                    defs,
+                    "template <class F> Request Node::{method}({with_f}) const\n{{\n{callback}}}\n"
+                );
+            } else {
+                let _ = write!(
+                    app,
+                    "{doc}    template <class F> Request {method}({with_f})\n    {{\n{}    }}\n",
+                    callback
+                        .replace("\n    ", "\n        ")
+                        .replacen("    ", "        ", 1)
+                );
+                let _ = writeln!(
+                    app,
+                    "#if MIMI_HPP_COROUTINES\n    detail::Answer<{event}> {method}({decls});\n#endif"
+                );
+            }
+            let _ = write!(
+                defs,
+                "#if MIMI_HPP_COROUTINES\ninline detail::Answer<{event}> {owner}::{method}({decls}){konst}\n{{\n{awaitable}}}\n#endif\n"
+            );
+        }
+        (app, defs)
+    }
+
+    /// The node's request methods, declared in its class.
+    fn node_requests(&self) -> String {
+        let mut out = String::new();
+        for call in self.request_calls().into_iter().filter(|c| c.on_node) {
+            let decls: Vec<&str> = call.params.iter().map(|(d, _)| d.as_str()).collect();
+            let with_f = decls
+                .iter()
+                .copied()
+                .chain(["F f"])
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _ = writeln!(
+                out,
+                "    /** `{0}`: calls `f` with its answer (`const {1} &`) or with nothing, once.\n        Awaited without `f` (C++20), it gives the answer. */\n    template <class F> Request {2}({with_f}) const;\n#if MIMI_HPP_COROUTINES\n    detail::Answer<{1}> {2}({3}) const;\n#endif",
+                call.command,
+                call.event,
+                call.method,
+                decls.join(", ")
+            );
+        }
+        out
     }
 
     /// An event any node can send: of every kind, or turned on by a call or
@@ -865,6 +1043,16 @@ impl Gen<'_> {
     }
 }
 
+/// A call that makes a request (`Gen::request_calls`).
+struct RequestCall {
+    command: String,
+    method: String,
+    event: String,
+    on_node: bool,
+    params: Vec<(String, String)>,
+    args: Vec<String>,
+}
+
 fn applies_all(kinds: &Option<Vec<String>>) -> bool {
     kinds.as_ref().is_some_and(|k| k.iter().any(|k| k == "all"))
 }
@@ -909,6 +1097,18 @@ const PREAMBLE: &str = r#"/* C++ over mitsuami's C API, as Vulkan-Hpp is to Vulk
 #include <vector>
 
 #include <mitsuami/mitsuami.h>
+
+// Requests are awaitable where the compiler has coroutines (C++20).
+#if !defined(MIMI_HPP_COROUTINES)
+#if defined(__cpp_impl_coroutine) && defined(__has_include)
+#if __has_include(<coroutine>)
+#define MIMI_HPP_COROUTINES 1
+#endif
+#endif
+#endif
+#if MIMI_HPP_COROUTINES
+#include <coroutine>
+#endif
 
 #if !(__cplusplus >= 201703L || (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L))
 #error "mitsuami.hpp needs C++17"
@@ -1004,7 +1204,69 @@ template <class E, class F> Handler handler(F f)
             f();
     };
 }
+
+#if MIMI_HPP_COROUTINES
+/** Where an exception escaping a mimi::Task waits for the App to rethrow it. */
+inline std::exception_ptr &taskException()
+{
+    thread_local std::exception_ptr escaped;
+    return escaped;
+}
+
+/** A request, awaited: `co_await app.showAlert(info)` makes it and resumes with its answer. */
+template <class E> class Answer {
+public:
+    Answer(App &app, std::function<MimiResult(MimiRequest *)> start, const char *function)
+        : app_(&app), start_(std::move(start)), function_(function)
+    {
+    }
+    bool await_ready() const noexcept { return false; }
+    bool await_suspend(std::coroutine_handle<> resume);
+    E await_resume();
+
+private:
+    App *app_;
+    std::function<MimiResult(MimiRequest *)> start_;
+    const char *function_;
+    MimiResult result_ = MIMI_SUCCESS;
+    E answer_{};
+};
+#endif
 } // namespace detail
+
+/** A request while it waits for its answer: a handle that owns nothing. Its handler (or the
+    coroutine awaiting it) has the one answer, which ends it. */
+class Request {
+public:
+    Request() = default;
+    explicit Request(MimiRequest request) : request_(request) {}
+    MimiRequest handle() const noexcept { return request_; }
+    explicit operator bool() const noexcept { return request_ != MIMI_NULL_HANDLE; }
+    /** Hurries its answer, as cancelled (and takes down what it shows). */
+    Result cancel() const { return detail::check(mimiCancelRequest(request_), "mimiCancelRequest"); }
+
+private:
+    MimiRequest request_ = MIMI_NULL_HANDLE;
+};
+
+#if MIMI_HPP_COROUTINES
+/** A coroutine that starts at once and that nothing waits for: a handler can be one, to await
+    requests. An exception escaping it ends the loop, and App::run() throws it. */
+struct Task {
+    struct promise_type {
+        Task get_return_object() noexcept { return {}; }
+        std::suspend_never initial_suspend() noexcept { return {}; }
+        std::suspend_never final_suspend() noexcept { return {}; }
+        void return_void() noexcept {}
+        void unhandled_exception() noexcept
+        {
+#if !defined(MIMI_HPP_NO_EXCEPTIONS)
+            detail::taskException() = std::current_exception();
+#endif
+        }
+    };
+};
+#endif
 
 "#;
 
@@ -1104,6 +1366,7 @@ public:
         with the Timer it gives. */
     template <class F> Timer timer(uint32_t intervalMilliseconds, F f, TimerCreateFlags flags = {});
 
+/*@APP_REQUESTS@*/
     /** Runs the loop until the app exits: 0, or 1 if it failed (with MIMI_HPP_NO_EXCEPTIONS;
         else that throws, as does a handler's exception, rethrown here). */
     int run()
@@ -1127,6 +1390,9 @@ public:
 private:
     friend class Node;
     friend class Timer;
+#if MIMI_HPP_COROUTINES
+    template <class E> friend class detail::Answer;
+#endif
 
     static void eventCallback(const MimiEventDataBaseHeader *event, void *userData)
     {
@@ -1135,6 +1401,11 @@ private:
         // An exception can't unwind through the library: it ends the loop and run() throws it.
         try {
             app.dispatch(event);
+#if MIMI_HPP_COROUTINES
+            // A mimi::Task resumed by the event that ended with an exception.
+            if (std::exception_ptr escaped = std::exchange(detail::taskException(), nullptr))
+                std::rethrow_exception(escaped);
+#endif
         } catch (...) {
             if (!app.pending_)
                 app.pending_ = std::current_exception();
@@ -1159,8 +1430,20 @@ private:
 #endif
     }
 
+    template <class E, class F> Request request(MimiResult result, MimiRequest request, const char *function, F f);
+
     void dispatch(const MimiEventDataBaseHeader *event)
     {
+        // An answer ends its request: its handler goes with it.
+        MimiEventDataRequestHeader answer{};
+        if (MIMI_SUCCEEDED(mimiGetEventRequest(event, &answer)) && answer.request != MIMI_NULL_HANDLE) {
+            auto found = requests_.find(answer.request);
+            if (found != requests_.end()) {
+                detail::Handler handler = std::move(found->second);
+                requests_.erase(found);
+                handler(event);
+            }
+        }
         MimiEventDataNodeHeader header{};
         if (MIMI_SUCCEEDED(mimiGetEventNode(event, &header)) && header.node != MIMI_NULL_HANDLE) {
             auto node = nodes_.find(header.node);
@@ -1197,6 +1480,7 @@ private:
     std::unordered_map<MimiNode, std::unordered_map<std::underlying_type_t<MimiStructureType>, detail::Handler>> nodes_;
     std::unordered_map<std::underlying_type_t<MimiStructureType>, detail::Handler> handlers_;
     std::unordered_map<MimiTimer, std::function<void()>> timers_;
+    std::unordered_map<MimiRequest, detail::Handler> requests_;
 };
 
 /** A timer, which stops when it's destroyed. Moved, not copied; it mustn't outlive its App. */
@@ -1255,6 +1539,47 @@ template <class E, class F> void Node::listen(F f) const
 {
     app_->nodes_[node_][EventTraits<E>::type] = detail::handler<E>(std::move(f));
 }
+
+template <class E, class F> Request App::request(MimiResult result, MimiRequest request, const char *function, F f)
+{
+    detail::check(result, function);
+    if (MIMI_FAILED(result))
+        return Request();
+    requests_[request] = detail::handler<E>(std::move(f));
+    return Request(request);
+}
+
+#if MIMI_HPP_COROUTINES
+namespace detail {
+template <class E> bool Answer<E>::await_suspend(std::coroutine_handle<> resume)
+{
+    MimiRequest request = MIMI_NULL_HANDLE;
+    result_ = start_(&request);
+    if (MIMI_FAILED(result_))
+        return false;
+    // Resumed by the answer, while its event is valid: what it points to is the app's until
+    // the coroutine next suspends.
+    app_->requests_[request] = [this, resume](const MimiEventDataBaseHeader *event) {
+        answer_ = *reinterpret_cast<const E *>(event);
+        resume.resume();
+    };
+    return true;
+}
+
+template <class E> E Answer<E>::await_resume()
+{
+    if (MIMI_FAILED(result_)) {
+        check(result_, function_);
+        E failed{};
+        failed.type = EventTraits<E>::type;
+        failed.outcome = MIMI_REQUEST_OUTCOME_FAILED;
+        return failed;
+    }
+    return answer_;
+}
+} // namespace detail
+#endif
+/*@REQUEST_DEFINITIONS@*/
 
 namespace detail {
 inline MimiInstance instanceOf(const Node &node) { return node.app().handle(); }
