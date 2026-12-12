@@ -24,6 +24,10 @@ rm -rf "$work/make/prefix" "$work/cmake/prefix" "$work/meson/prefix"
 cmake_extras=-DMITSUAMI_EXTRAS=$( [ $extras = 1 ] && echo ON || echo OFF )
 meson_extras=-Dextras=$( [ $extras = 1 ] && echo true || echo false )
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -n 1)
+# The soname's version is the major: the ABI's.
+major=${version%%.*}
+minor=${version#*.}
+minor=${minor%%.*}
 
 fail() {
     echo "FAIL: $*" >&2
@@ -46,13 +50,18 @@ check_install() {
     lib=$prefix/lib
     [ -d "$lib" ] || lib=$prefix/lib64
     if [ "$(uname -s)" = Darwin ]; then
-        [ -f "$lib/libmitsuami.dylib" ] || fail "$prefix: no libmitsuami.dylib"
+        dylib=libmitsuami.$major.dylib
+        [ -f "$lib/$dylib" ] || fail "$prefix: no $dylib"
+        [ "$(readlink "$lib/libmitsuami.dylib")" = "$dylib" ] || fail "$prefix: libmitsuami.dylib link"
+        [ "$(otool -D "$lib/$dylib" | tail -n 1)" = "@rpath/$dylib" ] || fail "$prefix: install name"
+        otool -L "$lib/$dylib" | grep -q "compatibility version $major\.$minor\.0" \
+            || fail "$prefix: compatibility version"
     else
         [ -f "$lib/libmitsuami.so.$version" ] || fail "$prefix: no libmitsuami.so.$version"
-        [ "$(readlink "$lib/libmitsuami.so.0")" = "libmitsuami.so.$version" ] || fail "$prefix: libmitsuami.so.0 link"
-        [ "$(readlink "$lib/libmitsuami.so")" = libmitsuami.so.0 ] || fail "$prefix: libmitsuami.so link"
+        [ "$(readlink "$lib/libmitsuami.so.$major")" = "libmitsuami.so.$version" ] || fail "$prefix: libmitsuami.so.$major link"
+        [ "$(readlink "$lib/libmitsuami.so")" = "libmitsuami.so.$major" ] || fail "$prefix: libmitsuami.so link"
         soname=$(readelf -d "$lib/libmitsuami.so.$version" | sed -n 's/.*SONAME.*\[\(.*\)\]/\1/p')
-        [ "$soname" = libmitsuami.so.0 ] || fail "$prefix: soname is $soname"
+        [ "$soname" = "libmitsuami.so.$major" ] || fail "$prefix: soname is $soname"
     fi
     [ -f "$prefix/include/mitsuami/mitsuami.h" ] || fail "$prefix: no mitsuami.h"
     if [ $extras = 1 ]; then

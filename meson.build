@@ -25,11 +25,16 @@ if get_option('kde')
 endif
 
 version = meson.project_version()
-soversion = '0'
+# The ABI's version: every 0.x is 0, and from 1.0 on a breaking release is
+# a new major.
+soversion = version.split('.')[0]
 if host_machine.system() == 'darwin'
-  lib_outputs = ['libmitsuami.dylib']
-  lib_install = [get_option('libdir')]
+  lib_outputs = ['libmitsuami.' + soversion + '.dylib', 'libmitsuami.dylib']
+  # Meson would install the link as a copy, so it's made below.
+  lib_install = [get_option('libdir'), false]
   link_index = 0
+  install_symlink('libmitsuami.dylib',
+    pointing_to: 'libmitsuami.' + soversion + '.dylib', install_dir: get_option('libdir'))
 else
   lib_outputs = ['libmitsuami.so.' + version, 'libmitsuami.so.' + soversion, 'libmitsuami.so']
   # Meson would install the links as copies, so they're made below.

@@ -2,10 +2,11 @@
 """Builds libmitsuami with Cargo and stages it as C build systems expect it.
 
     stage.py lib OUT [--features F] [--profile P] [--target-dir D]
-        The library, named for its ABI: libmitsuami.so.<version> with the
-        libmitsuami.so.0 and libmitsuami.so links on Linux and the BSDs,
-        libmitsuami.dylib on macOS, and mitsuami.dll with its import
-        library mitsuami.lib on Windows.
+        The library, named for its ABI (the major version): on Linux and
+        the BSDs libmitsuami.so.<version> with the libmitsuami.so.<major>
+        and libmitsuami.so links, on macOS libmitsuami.<major>.dylib with
+        a libmitsuami.dylib link, and on Windows mitsuami.dll with its
+        import library mitsuami.lib.
     stage.py headers OUT [--extras] [--profile P] [--target-dir D]
         mitsuami.h, and mitsuami_extras.h with --extras.
 
@@ -24,12 +25,15 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SOVERSION = "0"
-
-
 def version():
     text = (ROOT / "Cargo.toml").read_text()
     return re.search(r'^version = "([^"]+)"', text, re.M).group(1)
+
+
+def soversion():
+    # The ABI's version: every 0.x is 0, and from 1.0 on a breaking release
+    # is a new major.
+    return version().split(".")[0]
 
 
 def profile_dir(args):
@@ -63,15 +67,17 @@ def lib(args):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if sys.platform == "darwin":
-        copy(built / "libmitsuami.dylib", out / "libmitsuami.dylib")
+        real = f"libmitsuami.{soversion()}.dylib"
+        copy(built / "libmitsuami.dylib", out / real)
+        link("libmitsuami.dylib", real, out)
     elif sys.platform == "win32":
         copy(built / "mitsuami.dll", out / "mitsuami.dll")
         copy(built / "mitsuami.dll.lib", out / "mitsuami.lib")
     else:
         real = f"libmitsuami.so.{version()}"
         copy(built / "libmitsuami.so", out / real)
-        link(f"libmitsuami.so.{SOVERSION}", real, out)
-        link("libmitsuami.so", f"libmitsuami.so.{SOVERSION}", out)
+        link(f"libmitsuami.so.{soversion()}", real, out)
+        link("libmitsuami.so", f"libmitsuami.so.{soversion()}", out)
 
 
 def headers(args):

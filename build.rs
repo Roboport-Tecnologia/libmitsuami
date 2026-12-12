@@ -1,6 +1,9 @@
-//! Names the library as C build systems expect (`libmitsuami.so.0`,
-//! `@rpath/libmitsuami.dylib`), so an app finds it next to it or on its
-//! rpath wherever it's installed. The packaging renames the file to match.
+//! Names the library as C build systems expect (`libmitsuami.so.<major>`,
+//! `@rpath/libmitsuami.<major>.dylib`), so an app finds it next to it or on
+//! its rpath wherever it's installed. The packaging renames the file to
+//! match. The major version is the ABI's: every 0.x is 0, and from 1.0 on a
+//! breaking release is a new major, so apps built against an older ABI
+//! never load the new one.
 //!
 //! Also copies the headers next to the library, into
 //! `target/<profile>/include/mitsuami/`, so every build system finds the
@@ -11,15 +14,21 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const SOVERSION: &str = "0";
-
 fn main() {
+    let major = env::var("CARGO_PKG_VERSION_MAJOR").expect("CARGO_PKG_VERSION_MAJOR");
+    let minor = env::var("CARGO_PKG_VERSION_MINOR").expect("CARGO_PKG_VERSION_MINOR");
+    let patch = env::var("CARGO_PKG_VERSION_PATCH").expect("CARGO_PKG_VERSION_PATCH");
     match env::var("CARGO_CFG_TARGET_OS").unwrap_or_default().as_str() {
         "macos" => {
-            println!("cargo:rustc-cdylib-link-arg=-Wl,-install_name,@rpath/libmitsuami.dylib")
+            let arg = "cargo:rustc-cdylib-link-arg=-Wl";
+            println!("{arg},-install_name,@rpath/libmitsuami.{major}.dylib");
+            // The loader refuses a library older than the one an app was
+            // built against: new functions come with a new minor.
+            println!("{arg},-compatibility_version,{major}.{minor}.0");
+            println!("{arg},-current_version,{major}.{minor}.{patch}");
         }
         "linux" | "freebsd" | "openbsd" | "netbsd" => {
-            println!("cargo:rustc-cdylib-link-arg=-Wl,-soname,libmitsuami.so.{SOVERSION}")
+            println!("cargo:rustc-cdylib-link-arg=-Wl,-soname,libmitsuami.so.{major}")
         }
         _ => {}
     }

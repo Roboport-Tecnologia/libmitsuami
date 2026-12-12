@@ -20,7 +20,9 @@ endif()
 find_program(CARGO cargo PATHS ${_cargo_paths} REQUIRED)
 include(GNUInstallDirs)
 
-set(MITSUAMI_SOVERSION 0)
+# The ABI's version: every 0.x is 0, and from 1.0 on a breaking release is
+# a new major.
+set(MITSUAMI_SOVERSION "${PROJECT_VERSION_MAJOR}")
 set(_features "")
 if(MITSUAMI_EXTRAS)
   list(APPEND _features extras)
@@ -52,9 +54,12 @@ if(WIN32)
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/mitsuami.dll.lib" "${_stage}/lib/${_implib_name}")
   set(_soname "")
 elseif(APPLE)
-  set(_lib_name "libmitsuami.dylib")
-  set(_copy_lib COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/libmitsuami.dylib" "${_stage}/lib/${_lib_name}")
-  set(_soname "@rpath/libmitsuami.dylib")
+  set(_lib_name "libmitsuami.${MITSUAMI_SOVERSION}.dylib")
+  set(_soname "@rpath/${_lib_name}")
+  set(_links "libmitsuami.dylib")
+  set(_copy_lib
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/libmitsuami.dylib" "${_stage}/lib/${_lib_name}"
+    COMMAND "${CMAKE_COMMAND}" -E create_symlink "${_lib_name}" "${_stage}/lib/libmitsuami.dylib")
 else()
   set(_lib_name "libmitsuami.so.${PROJECT_VERSION}")
   set(_soname "libmitsuami.so.${MITSUAMI_SOVERSION}")
@@ -146,9 +151,14 @@ set(MITSUAMI_INSTALLED_SONAME "${_soname}")
 configure_package_config_file(cmake/mitsuamiConfig.cmake.in
   "${CMAKE_CURRENT_BINARY_DIR}/mitsuamiConfig.cmake"
   INSTALL_DESTINATION "${_cmake_dir}")
-# 0.x: a new minor version may break the ABI, as the soname says.
+# A 0.x minor may break the ABI; from 1.0 on, only a new major does.
+if(PROJECT_VERSION_MAJOR EQUAL 0)
+  set(_compat SameMinorVersion)
+else()
+  set(_compat SameMajorVersion)
+endif()
 write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/mitsuamiConfigVersion.cmake"
-  COMPATIBILITY SameMinorVersion)
+  COMPATIBILITY ${_compat})
 install(FILES
   "${CMAKE_CURRENT_BINARY_DIR}/mitsuamiConfig.cmake"
   "${CMAKE_CURRENT_BINARY_DIR}/mitsuamiConfigVersion.cmake"

@@ -16,13 +16,17 @@ Kirigami's.
 
 | | Linux and the BSDs | macOS | Windows |
 |---|---|---|---|
-| Library | `libmitsuami.so.<version>`, with `libmitsuami.so.0` and `libmitsuami.so` links | `libmitsuami.dylib` (install name `@rpath/libmitsuami.dylib`) | `mitsuami.dll` and `mitsuami.lib` |
+| Library | `libmitsuami.so.<version>`, with `libmitsuami.so.<major>` and `libmitsuami.so` links | `libmitsuami.<major>.dylib` (install name `@rpath/libmitsuami.<major>.dylib`), with a `libmitsuami.dylib` link | `mitsuami.dll` and `mitsuami.lib` |
 | Headers | `include/mitsuami/mitsuami.h`, and `mitsuami_extras.h` with extras | same | same |
 | CMake | `lib/cmake/mitsuami/` | same | same |
 | pkg-config | `lib/pkgconfig/mitsuami.pc` | same | (none) |
 
-The soname tracks the ABI, not the crate version. It stays `.so.0` until
-the ABI settles.
+The soname is the major version, which is the ABI's. Every 0.x release
+is `.so.0`, and its ABI may still change between them. From 1.0 on, an
+ABI break is a new major (`.so.1`, `.so.2`), so an app keeps loading
+the ABI it was built against, and new functions come with a new minor.
+On macOS the library's compatibility version is `<major>.<minor>.0`, so
+an app won't load a release older than the one it was built against.
 
 On Windows only CMake is supported so far, and it hasn't been tried there
 yet. The DLL is built as `mitsuami.dll`. Don't rename it: its import

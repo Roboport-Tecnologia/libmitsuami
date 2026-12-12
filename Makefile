@@ -12,7 +12,9 @@ PROFILE ?= release
 INSTALL ?= install
 
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
-SOVERSION := 0
+# The ABI's version, the major: every 0.x is 0, and from 1.0 on a breaking
+# release is a new major.
+SOVERSION := $(firstword $(subst ., ,$(VERSION)))
 
 FEATURES :=
 ifeq ($(EXTRAS),1)
@@ -31,15 +33,19 @@ CARGO_DIR ?= $(CURDIR)/target
 BUILT := $(CARGO_DIR)/$(if $(filter dev,$(PROFILE)),debug,$(PROFILE))
 STAGE ?= build
 
+# Each link, as <name>:<what it points to>.
 ifeq ($(shell uname -s),Darwin)
-LIB := libmitsuami.dylib
+LIB := libmitsuami.$(SOVERSION).dylib
 CARGO_LIB := libmitsuami.dylib
-LINKS :=
+LINKS := libmitsuami.dylib:$(LIB)
 else
 LIB := libmitsuami.so.$(VERSION)
 CARGO_LIB := libmitsuami.so
-LINKS := libmitsuami.so.$(SOVERSION) libmitsuami.so
+LINKS := libmitsuami.so.$(SOVERSION):$(LIB) libmitsuami.so:libmitsuami.so.$(SOVERSION)
 endif
+LINK_NAMES := $(foreach l,$(LINKS),$(firstword $(subst :, ,$(l))))
+# $(call make_links,<folder>)
+make_links = $(foreach l,$(LINKS),ln -sf $(lastword $(subst :, ,$(l))) $(1)/$(firstword $(subst :, ,$(l)));)
 
 HEADERS := mitsuami.h $(if $(filter 1,$(EXTRAS)),mitsuami_extras.h)
 
@@ -53,10 +59,7 @@ cargo:
 		--features "$(subst $(space),$(comma),$(strip $(FEATURES)))"
 	@mkdir -p $(STAGE)/lib $(STAGE)/include/mitsuami
 	cp -p $(BUILT)/$(CARGO_LIB) $(STAGE)/lib/$(LIB)
-ifneq ($(LINKS),)
-	ln -sf $(LIB) $(STAGE)/lib/libmitsuami.so.$(SOVERSION)
-	ln -sf libmitsuami.so.$(SOVERSION) $(STAGE)/lib/libmitsuami.so
-endif
+	$(call make_links,$(STAGE)/lib)
 	rm -f $(STAGE)/include/mitsuami/*.h
 	cp -p $(addprefix $(BUILT)/include/mitsuami/,$(HEADERS)) $(STAGE)/include/mitsuami/
 
@@ -69,15 +72,12 @@ $(STAGE)/mitsuami.pc: mitsuami.pc.in FORCE
 install: all
 	$(INSTALL) -d $(DESTDIR)$(LIBDIR)/pkgconfig $(DESTDIR)$(INCLUDEDIR)/mitsuami
 	$(INSTALL) -m 755 $(STAGE)/lib/$(LIB) $(DESTDIR)$(LIBDIR)/$(LIB)
-ifneq ($(LINKS),)
-	ln -sf $(LIB) $(DESTDIR)$(LIBDIR)/libmitsuami.so.$(SOVERSION)
-	ln -sf libmitsuami.so.$(SOVERSION) $(DESTDIR)$(LIBDIR)/libmitsuami.so
-endif
+	$(call make_links,$(DESTDIR)$(LIBDIR))
 	$(INSTALL) -m 644 $(addprefix $(STAGE)/include/mitsuami/,$(HEADERS)) $(DESTDIR)$(INCLUDEDIR)/mitsuami/
 	$(INSTALL) -m 644 $(STAGE)/mitsuami.pc $(DESTDIR)$(LIBDIR)/pkgconfig/mitsuami.pc
 
 uninstall:
-	rm -f $(DESTDIR)$(LIBDIR)/$(LIB) $(addprefix $(DESTDIR)$(LIBDIR)/,$(LINKS))
+	rm -f $(DESTDIR)$(LIBDIR)/$(LIB) $(addprefix $(DESTDIR)$(LIBDIR)/,$(LINK_NAMES))
 	rm -f $(DESTDIR)$(INCLUDEDIR)/mitsuami/mitsuami.h $(DESTDIR)$(INCLUDEDIR)/mitsuami/mitsuami_extras.h
 	-rmdir $(DESTDIR)$(INCLUDEDIR)/mitsuami
 	rm -f $(DESTDIR)$(LIBDIR)/pkgconfig/mitsuami.pc
