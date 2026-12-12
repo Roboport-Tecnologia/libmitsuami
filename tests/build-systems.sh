@@ -133,8 +133,9 @@ ${CXX:-c++} -std=c++20 $strict -fno-exceptions -DMIMI_HPP_NO_EXCEPTIONS -o "$wor
 echo "ok: the counters build"
 
 # The wrappers, run: tests/helpers.c, tests/cxx17.cpp, tests/requests.cpp and (with extras)
-# tests/extras_helpers.c and tests/extras.cpp make a window and exit on a timer, on a Broadway
-# display (GTK's in-memory one) so nothing opens on the desktop.
+# tests/extras_helpers.c and tests/extras.cpp make a window and exit on a timer. On Linux, on a
+# Broadway display (GTK's in-memory one) so nothing opens on the desktop; on macOS, AppKit has
+# no such display, so their windows show for a moment.
 ${CC:-cc} -std=c99 $strict -o "$work/make/example/helpers" "$root/tests/helpers.c" $(pc --cflags --libs mitsuami) \
     || fail "tests/helpers.c doesn't build"
 ${CXX:-c++} -std=c++17 $strict -o "$work/make/example/cxx17" "$root/tests/cxx17.cpp" $(pc --cflags --libs mitsuami++) \
@@ -160,8 +161,16 @@ if [ "$(uname -s)" = Linux ] && command -v gtk4-broadwayd >/dev/null; then
             timeout 60 "$work/make/example/$test" || fail "tests/$test failed"
     done
     echo "ok: the wrappers run"
+elif [ "$(uname -s)" = Darwin ]; then
+    for test in $wrapper_tests; do
+        # macOS has no timeout(1): perl's alarm ends a test that hangs. The system perl is
+        # protected, so SIP drops DYLD_* from its environment: it sets the path itself.
+        perl -e '$ENV{DYLD_LIBRARY_PATH} = shift; alarm 60; exec @ARGV or die "$ARGV[0]: $!"' \
+            "$work/make/prefix/lib" "$work/make/example/$test" || fail "tests/$test failed"
+    done
+    echo "ok: the wrappers run"
 else
-    echo "skipped: running the wrappers (needs Linux and gtk4-broadwayd)"
+    echo "skipped: running the wrappers (needs gtk4-broadwayd)"
 fi
 
 echo "== cmake"

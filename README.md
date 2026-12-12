@@ -247,9 +247,10 @@ scratch folder. Then it builds `hello` all six ways and runs each one:
 make and Meson through pkg-config, CMake through `find_package`,
 `add_subdirectory` and FetchContent, and Meson as a subproject. It builds
 the counters as strict C99 and C11 and as C++20, and runs
-`tests/helpers.c` and `tests/cxx17.cpp` (each makes a window and checks
-what the wrappers did) on a Broadway display, GTK's in-memory one, where
-`gtk4-broadwayd` is installed. It also
+the wrappers' tests (each makes a window and checks what the wrappers
+did): on Linux on a Broadway display, GTK's in-memory one, where
+`gtk4-broadwayd` is installed, and on macOS on the desktop, where their
+windows show for a moment. It also
 checks the soname, the links, the headers, the registry, the extensions
 the library lists, and that every version matches `Cargo.toml`, the API
 version the library reports included.

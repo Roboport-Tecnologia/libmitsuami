@@ -36,8 +36,9 @@ regenerate their headers and registry. Nothing here defines ABI code.
   `examples/counter/`, the counter written each way (on the API, with the
   helpers, in C++).
 - `tests/build-systems.sh`: the packaging test. It also builds the
-  counters and runs `tests/helpers.c` and `tests/cxx17.cpp` on a private
-  Broadway display (`gtk4-broadwayd`), so nothing opens on the desktop.
+  counters and runs the wrappers' tests: on Linux on a private Broadway
+  display (`gtk4-broadwayd`), so nothing opens on the desktop; on macOS on
+  the desktop, where their windows show for a moment.
 
 ## Rules
 
