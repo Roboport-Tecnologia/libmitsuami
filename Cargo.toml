@@ -1,3 +1,7 @@
+[workspace]
+# The wrappers' generator, a crate any library's build script can use.
+members = ["gen"]
+
 [package]
 name = "libmitsuami"
 description = "mitsuami for C and C++: its C API as one shared library, for any build system"
@@ -38,9 +42,9 @@ mitsuami-ffi = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch
 mitsuami-ffi-platform = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch = "c-api" }
 mitsuami-extras-ffi = { git = "https://github.com/Roboport-Tecnologia/mitsuami-extras", branch = "c-header", optional = true }
 
-# Reads the registry the wrappers are generated from.
+# Generates the wrappers from the registry: this repository's own crate.
 [build-dependencies]
-roxmltree = "=0.21.3"
+libmitsuami-gen = { path = "gen" }
 
 # extras asks for mitsuami from crates.io: this holds it on c-api's.
 [patch.crates-io]

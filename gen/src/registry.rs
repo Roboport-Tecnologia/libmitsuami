@@ -76,6 +76,8 @@ impl Struct {
 #[derive(Clone, Debug)]
 pub struct Value {
     pub name: String,
+    /// Its value as the registry writes it: `1000010001`, `0x4`, `-1000010001`.
+    pub value: String,
     /// The node kinds a property applies to (`all`: every kind).
     pub kinds: Option<Vec<String>>,
     /// A node kind's create command (`extension`: an extension's).
@@ -92,6 +94,8 @@ pub struct Value {
 pub struct Enum {
     pub name: String,
     pub values: Vec<Value>,
+    /// From `mimi.xml`, not an extension's fragment.
+    pub core: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -130,6 +134,9 @@ pub struct Registry {
     pub tags: Vec<String>,
     /// The extensions the fragments describe (the core's own list aside).
     pub extensions: Vec<Extension>,
+    /// Each flags type and the enum of its bits (`bitvalues`):
+    /// `MimiLayoutFlags`, `MimiLayoutFlagBits`.
+    pub bitmasks: Vec<(String, String)>,
 }
 
 /// An extension a fragment describes.
@@ -184,6 +191,12 @@ impl Registry {
                 if let Some(name) = ty.attribute("name").or_else(|| child_text(ty, "name")) {
                     self.names.push(name.to_string());
                 }
+                if ty.attribute("category") == Some("bitmask")
+                    && let (Some(flags), Some(bits)) =
+                        (child_text(ty, "name"), ty.attribute("bitvalues"))
+                {
+                    self.bitmasks.push((flags.to_string(), bits.to_string()));
+                }
                 if ty.attribute("category") == Some("struct") {
                     self.structs.push(Struct {
                         name: ty.attribute("name").expect("a struct's name").to_string(),
@@ -202,7 +215,7 @@ impl Registry {
             let values: Vec<Value> = children(enums, "enum").map(value).collect();
             self.names.extend(values.iter().map(|v| v.name.clone()));
             if enums.attribute("type").is_some() {
-                self.enums.push(Enum { name, values });
+                self.enums.push(Enum { name, values, core });
             }
         }
         for commands in children(root, "commands") {
@@ -337,6 +350,16 @@ impl Registry {
         setters
     }
 
+    /// The enum of a flags type's bits.
+    pub fn bits_of(&self, flags: &str) -> Option<&Enum> {
+        let bits = self
+            .bitmasks
+            .iter()
+            .find(|(f, _)| f == flags)
+            .map(|(_, b)| b.as_str())?;
+        self.enumeration(bits)
+    }
+
     pub fn declares(&self, name: &str) -> bool {
         self.names.iter().any(|n| n == name)
     }
@@ -366,6 +389,7 @@ fn list(attr: Option<&str>) -> Vec<String> {
 fn value(e: roxmltree::Node) -> Value {
     Value {
         name: e.attribute("name").expect("an enum's name").to_string(),
+        value: e.attribute("value").unwrap_or_default().to_string(),
         kinds: e.attribute("kinds").map(|k| list(Some(k))),
         create: e.attribute("create").map(str::to_string),
         text: e.attribute("text").map(str::to_string),

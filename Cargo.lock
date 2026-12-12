@@ -653,9 +653,16 @@ dependencies = [
 name = "libmitsuami"
 version = "1.0.0"
 dependencies = [
+ "libmitsuami-gen",
  "mitsuami-extras-ffi",
  "mitsuami-ffi",
  "mitsuami-ffi-platform",
+]
+
+[[package]]
+name = "libmitsuami-gen"
+version = "1.0.0"
+dependencies = [
  "roxmltree",
 ]
 

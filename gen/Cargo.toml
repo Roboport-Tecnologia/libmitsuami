@@ -1,0 +1,13 @@
+[package]
+name = "libmitsuami-gen"
+description = "Generates mitsuami's C and C++ wrappers (mitsuami_helpers.h, mitsuami.hpp) from its registry, for any library of the C API and its extensions"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+authors = ["David Rios <david.rios.gomes@gmail.com>"]
+publish = false
+
+# Caret versions: a library, which other crates' build scripts depend on.
+[dependencies]
+roxmltree = "0.21.3"

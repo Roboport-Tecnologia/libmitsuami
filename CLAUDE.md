@@ -18,16 +18,16 @@ regenerate their headers and registry. Nothing here defines ABI code.
   `target[/<triple>]/<profile>/include/mitsuami/` and registry
   (`DEP_*_REGISTRY`) into `.../share/mitsuami/registry/`. The packagings
   copy those folders whole: which files there are depends on the features.
-- `gen/`: the wrappers' generators, which `build.rs` runs on the
-  registry it copied (mitsuami-ffi's `DESIGN.md` §12b): `registry.rs` reads
-  it, `helpers.rs` writes `mitsuami_helpers.h` and `hpp.rs` `mitsuami.hpp`
-  (the CMake component and pkg-config module `mitsuami++`). `helpers.rs`
-  also writes a `mitsuami_<extension>_helpers.h`, and `hpp.rs` a
-  `mitsuami_<extension>.hpp`, for each extension in the registry that
-  makes nodes, calling through `mimiGetInstanceProcAddr`; a call's
-  methods come from the registry's `made` on its node parameter.
-  They read the registry as any binding would; a fact it lacks is added in mitsuami-ffi-gen, not
-  guessed here.
+- `gen/`: `libmitsuami-gen`, the wrappers' generator, a workspace member
+  that `build.rs` calls and any library with extensions of its own can
+  (mitsuami-ffi's `DESIGN.md` §12b). `registry.rs` reads `mimi.xml` and
+  the fragments, `helpers.rs` writes `mitsuami_helpers.h` and a
+  `mitsuami_<extension>_helpers.h` per extension, `hpp.rs` `mitsuami.hpp`
+  (the CMake component and pkg-config module `mitsuami++`) and a
+  `mitsuami_<extension>.hpp`. Extensions' calls go through
+  `mimiGetInstanceProcAddr`. They read the registry as any binding would;
+  a fact it lacks is added in mitsuami-ffi-gen, not guessed here. It's a
+  library: its dependencies are caret versions, unlike libmitsuami's.
 - `CMakeLists.txt` and `cmake/`, `meson.build` with `meson_options.txt` and
   `include/meson.build`, `Makefile`, `mitsuami.pc.in`: the three
   packagings. Each runs Cargo, then renames the library and adds the links.

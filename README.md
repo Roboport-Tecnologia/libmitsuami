@@ -281,6 +281,43 @@ cc app.c $(pkg-config --cflags --libs mitsuami)
 
 GNU make, on Linux, the BSDs and macOS.
 
+## The wrappers for a library of your own
+
+A library with extensions of its own (`mitsuami_ffi::extensions!`) can't
+be libmitsuami, but it gets the same wrappers, its extensions' included,
+from `libmitsuami-gen`, the crate in `gen/` that libmitsuami's build
+script uses. In its build script:
+
+```toml
+[build-dependencies]
+libmitsuami-gen = { git = "https://github.com/Roboport-Tecnologia/libmitsuami" }
+```
+
+```rust
+// mimi.xml first, then each extension's fragment (DEP_<LINKS>_REGISTRY).
+let registry = [core.join("mimi.xml"), mine.join("mimi_acme_charts.xml")];
+let paths: Vec<&Path> = registry.iter().map(PathBuf::as_path).collect();
+let files = libmitsuami_gen::generate(&paths);
+let date = libmitsuami_gen::newest(&registry).unwrap().max(libmitsuami_gen::modified());
+libmitsuami_gen::write(&files, &include.join("mitsuami"), date)?;
+```
+
+It writes `mitsuami_helpers.h` and `mitsuami.hpp` (whose enums hold the
+extensions' values too), and for each extension that makes nodes, sends
+events or answers requests, `mitsuami_<extension>_helpers.h` and
+`mitsuami_<extension>.hpp`:
+
+- a constructor (C) or class (C++) per call that makes a node, the class
+  of the kind it makes as its base, and the calls that take that node
+  (`made=`) as its methods, a request with a handler or awaited;
+- the extension's enums and flags, and its events: a cast each in C
+  (`mimiEventAsEditorExitedBTV`), an alias and `on<E>` in C++.
+
+`write` writes only what changed, dated by what it's made of, so Cargo
+doesn't run the build script again and nothing that includes an unchanged
+header rebuilds. Without a build script:
+`cargo run -p libmitsuami-gen --example generate -- <out> <mimi.xml> [<fragment.xml>...]`.
+
 ## Testing the packaging
 
 ```sh
