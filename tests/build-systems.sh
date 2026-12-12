@@ -84,10 +84,12 @@ check_install() {
         [ -f "$include/mitsuami_rop_extras.h" ] || fail "$prefix: no mitsuami_rop_extras.h"
         [ -f "$registry/mimi_rop_extras.xml" ] || fail "$prefix: no mimi_rop_extras.xml"
         [ -f "$include/mitsuami_rop_extras_helpers.h" ] || fail "$prefix: no mitsuami_rop_extras_helpers.h"
+        [ -f "$include/mitsuami_rop_extras.hpp" ] || fail "$prefix: no mitsuami_rop_extras.hpp"
     else
         [ ! -e "$include/mitsuami_rop_extras.h" ] || fail "$prefix: mitsuami_rop_extras.h without extras"
         [ ! -e "$registry/mimi_rop_extras.xml" ] || fail "$prefix: mimi_rop_extras.xml without extras"
         [ ! -e "$include/mitsuami_rop_extras_helpers.h" ] || fail "$prefix: mitsuami_rop_extras_helpers.h without extras"
+        [ ! -e "$include/mitsuami_rop_extras.hpp" ] || fail "$prefix: mitsuami_rop_extras.hpp without extras"
     fi
     pc=$lib/pkgconfig/mitsuami.pc
     [ "$(PKG_CONFIG_PATH=$lib/pkgconfig pkg-config --modversion mitsuami)" = "$version" ] || fail "$pc: version"
@@ -131,7 +133,7 @@ ${CXX:-c++} -std=c++20 $strict -fno-exceptions -DMIMI_HPP_NO_EXCEPTIONS -o "$wor
 echo "ok: the counters build"
 
 # The wrappers, run: tests/helpers.c, tests/cxx17.cpp and (with extras)
-# tests/extras_helpers.c make a window and exit on a timer, on a Broadway
+# tests/extras_helpers.c and tests/extras.cpp make a window and exit on a timer, on a Broadway
 # display (GTK's in-memory one) so nothing opens on the desktop.
 ${CC:-cc} -std=c99 $strict -o "$work/make/example/helpers" "$root/tests/helpers.c" $(pc --cflags --libs mitsuami) \
     || fail "tests/helpers.c doesn't build"
@@ -141,7 +143,9 @@ wrapper_tests="helpers cxx17"
 if [ $extras = 1 ]; then
     ${CC:-cc} -std=c99 $strict -o "$work/make/example/extras_helpers" "$root/tests/extras_helpers.c" \
         $(pc --cflags --libs mitsuami) || fail "tests/extras_helpers.c doesn't build"
-    wrapper_tests="$wrapper_tests extras_helpers"
+    ${CXX:-c++} -std=c++17 $strict -o "$work/make/example/extras" "$root/tests/extras.cpp" \
+        $(pc --cflags --libs mitsuami++) || fail "tests/extras.cpp doesn't build"
+    wrapper_tests="$wrapper_tests extras_helpers extras"
 fi
 if [ "$(uname -s)" = Linux ] && command -v gtk4-broadwayd >/dev/null; then
     display=:$(( $$ % 1000 + 100 ))

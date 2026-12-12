@@ -22,6 +22,9 @@ pub struct Decl {
     /// The layout flag bit a `MimiLayoutInfo` member is masked by, where the
     /// registry says.
     pub mask: Option<String>,
+    /// For a node parameter only one call makes: that call and its output,
+    /// `mimiCreateTextAreaROP.column`.
+    pub made: Option<String>,
 }
 
 impl Decl {
@@ -130,6 +133,8 @@ pub struct Extension {
     pub name: String,
     /// Its commands, in the fragment's order.
     pub commands: Vec<String>,
+    /// Its types (its structs among them).
+    pub types: Vec<String>,
 }
 
 impl Extension {
@@ -221,6 +226,11 @@ impl Registry {
                             .to_string(),
                         commands: children(extension, "require")
                             .flat_map(|r| children(r, "command"))
+                            .filter_map(|c| c.attribute("name"))
+                            .map(str::to_string)
+                            .collect(),
+                        types: children(extension, "require")
+                            .flat_map(|r| children(r, "type"))
                             .filter_map(|c| c.attribute("name"))
                             .map(str::to_string)
                             .collect(),
@@ -392,6 +402,7 @@ fn decl(node: roxmltree::Node) -> Decl {
         len: node.attribute("len").map(str::to_string),
         values: node.attribute("values").map(str::to_string),
         mask: node.attribute("mask").map(str::to_string),
+        made: node.attribute("made").map(str::to_string),
     }
 }
 

@@ -97,7 +97,7 @@ fn main() {
     inputs.extend(GENERATORS.iter().map(PathBuf::from));
     let made = newest(&inputs);
     let mut wrappers = helpers::generate_all(&model);
-    wrappers.push(("mitsuami.hpp".to_string(), hpp::generate(&model)));
+    wrappers.extend(hpp::generate_all(&model));
 
     sync(&include, &headers, &wrappers, made);
     sync(&registry, &fragments, &[], made);

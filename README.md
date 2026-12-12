@@ -148,8 +148,22 @@ return app.run();
   failed create gives a null node, and the debug messenger says why. An
   exception thrown by a handler ends the loop and `run()` throws it.
 
-It covers the core. Extensions' functions are reached with
-`mimiGetInstanceProcAddr`, as from C. Link `mitsuami::mitsuami++` in CMake
+Each extension that makes nodes has its classes in a header of its own,
+`mitsuami/mitsuami_<extension>.hpp`: a class per call that makes a node,
+with the calls the registry says take that node as its methods. Extras'
+has `mimi::TextAreaROP` and `mimi::FieldWithErrorROP`:
+
+```cpp
+mimi::App app{{.id = "com.example.Notes"}, mimi::App::printMessage, {MIMI_ROP_EXTRAS_EXTENSION_NAME}};
+// …
+auto notes = column.add<mimi::TextAreaROP>(mimi::TextAreaCreateInfoROP{.placeholder = "Notes"},
+                                           mimi::Layout{}.grow(1));
+notes.setTextAreaValue("Some text");
+```
+
+Their calls come from `mimiGetInstanceProcAddr`, so without the extension
+a call fails with `Result::eErrorFunctionUnsupported` rather than the app
+failing to load. Link `mitsuami::mitsuami++` in CMake
 (`find_package(mitsuami COMPONENTS mitsuami++)` once installed), or ask
 pkg-config or Meson for `mitsuami++`. It's installed as a CMake component
 of its own, `mitsuami++`, so a distribution may package it apart.

@@ -22,8 +22,10 @@ regenerate their headers and registry. Nothing here defines ABI code.
   registry it copied (mitsuami-ffi's `DESIGN.md` §12b): `registry.rs` reads
   it, `helpers.rs` writes `mitsuami_helpers.h` and `hpp.rs` `mitsuami.hpp`
   (the CMake component and pkg-config module `mitsuami++`). `helpers.rs`
-  also writes a `mitsuami_<extension>_helpers.h` for each extension in the
-  registry that makes nodes, calling through `mimiGetInstanceProcAddr`.
+  also writes a `mitsuami_<extension>_helpers.h`, and `hpp.rs` a
+  `mitsuami_<extension>.hpp`, for each extension in the registry that
+  makes nodes, calling through `mimiGetInstanceProcAddr`; a call's
+  methods come from the registry's `made` on its node parameter.
   They read the registry as any binding would; a fact it lacks is added in mitsuami-ffi-gen, not
   guessed here.
 - `CMakeLists.txt` and `cmake/`, `meson.build` with `meson_options.txt` and
