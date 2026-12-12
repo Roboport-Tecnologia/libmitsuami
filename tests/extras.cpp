@@ -43,8 +43,8 @@ static void run(bool enabled)
                                                    mimi::Layout().grow(1));
         CHECK(notes && notes.area());
         CHECK(notes.setTextAreaValue(std::string("Some text")) == mimi::Result::eSuccess);
-        // The registry doesn't say what kind area is: the app knows it's a text area.
-        mimi::TextArea(app, notes.area().handle()).onTextChanged([] {});
+        // area() is a mimi::TextArea: the registry says what kind it makes.
+        notes.area().onTextChanged([] {});
 
         auto row = column.add<mimi::Container>(mimi::Layout().direction(mimi::LayoutDirection::eRow));
         auto input = row.add<mimi::TextInput>("Name");

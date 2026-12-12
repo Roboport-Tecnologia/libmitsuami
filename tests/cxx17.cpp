@@ -32,7 +32,9 @@ int main()
         check.setChecked(true);
         row.add<mimi::Button>("Cancel").setButtonRole(mimi::ButtonRole::eCancel);
         auto scroll = row.add<mimi::ScrollView>(mimi::ScrollViewCreateInfo().setAxes(mimi::ScrollAxes::eBoth));
-        scroll.content().add<mimi::Select>().setOptions({"One", "Two"});
+        // content() is a mimi::Container: the registry says what kind it makes.
+        mimi::Container content = scroll.content();
+        content.add<mimi::Select>().setOptions({"One", "Two"});
         row.onNodeDestroyed([] {});
         timer = app.timer(50, [&app] { app.requestExit(); }, mimi::TimerCreateFlagBits::eRepeat);
     });

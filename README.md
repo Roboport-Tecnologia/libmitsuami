@@ -135,6 +135,13 @@ return app.run();
   that kind's setters and events only, so a property its kind doesn't take
   doesn't compile. Nodes are handles that own nothing, copied freely.
   `parent.add<T>(...)` makes one.
+- The calls that take a node are methods of the kinds that take them, as
+  the registry says (`kinds=`): `list.setRows({1, 2, 3})`,
+  `tree.setTreeRoots(...)`, `window.centerWindow()`, and on every node
+  `parent()`, `children()` and `nodeFrame()`. A getter gives its value,
+  an array also takes a vector, and a node a `mimi::Node`. A node a call
+  always makes of one kind has that kind's class:
+  `scrollView.content()` is a `mimi::Container`.
 - `enum class` for enums, each value after an `e` as in Vulkan-Hpp
   (`mimi::Spacing::eMd`, `mimi::Result::eSuccess`), so platform macros
   such as X11's `Success` and `None` can't meet them; `mimi::Flags` for

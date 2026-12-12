@@ -1,6 +1,7 @@
 // mitsuami.hpp's callbacks, run: built and run by tests/build-systems.sh on a
 // Broadway display. A list, a table and a tree whose rows lambdas build, and
-// a drawn widget a lambda draws on a mimi::Canvas; then a row builder that
+// a drawn widget a lambda draws on a mimi::Canvas, through the methods each
+// kind's class has (setRows, setTreeRoots, children…); then a row builder that
 // throws, which ends the loop and makes App::run() throw. Exits 1 if
 // anything failed. Both Apps run in one process, one after the other: none
 // of the first's callbacks may run in the second.
@@ -37,8 +38,7 @@ static void built()
             },
             mimi::ListCreateInfo(), mimi::Layout().grow(1));
         CHECK(list);
-        MimiRowKey keys[] = {1, 2, 3};
-        CHECK(MIMI_SUCCEEDED(mimiSetRows(list.handle(), 3, keys)));
+        CHECK(list.setRows({1, 2, 3}) == mimi::Result::eSuccess);
 
         MimiTableColumn columns[2] = {{MIMI_TYPE_TABLE_COLUMN, nullptr, "Name", 120, 0},
                                       {MIMI_TYPE_TABLE_COLUMN, nullptr, "Size", 80, 0}};
@@ -49,7 +49,7 @@ static void built()
             },
             mimi::TableCreateInfo().setColumnCount(2).setColumns(columns), mimi::Layout().grow(1));
         CHECK(table);
-        CHECK(MIMI_SUCCEEDED(mimiSetRows(table.handle(), 3, keys)));
+        CHECK(table.setRows({1, 2, 3}) == mimi::Result::eSuccess);
 
         auto tree = column.add<mimi::Tree>(
             [&](mimi::Node row, MimiRowKey key) {
@@ -58,7 +58,7 @@ static void built()
             },
             mimi::TreeCreateInfo(), mimi::Layout().grow(1));
         MimiTreeItem roots[2] = {{MIMI_TYPE_TREE_ITEM, nullptr, 10, 0}, {MIMI_TYPE_TREE_ITEM, nullptr, 11, 0}};
-        CHECK(MIMI_SUCCEEDED(mimiSetTreeRoots(tree.handle(), 2, roots)));
+        CHECK(tree.setTreeRoots({roots[0], roots[1]}) == mimi::Result::eSuccess);
 
         auto drawn = column.add<mimi::Drawn>(
             [&](mimi::Canvas canvas, MimiExtent2Df size) {
@@ -75,6 +75,13 @@ static void built()
             },
             mimi::DrawnCreateInfo().setSize({64, 64}));
         CHECK(drawn);
+        CHECK(drawn.redraw() == mimi::Result::eSuccess);
+
+        // What every node has: its parent, children and kind.
+        CHECK(list.parent() == column);
+        CHECK(list.nodeKind() == mimi::NodeKind::eList);
+        std::vector<mimi::Node> children = column.children();
+        CHECK(children.size() == 4 && children[0] == list && children[3] == drawn);
 
         timer = app.timer(300, [&app] { app.requestExit(); });
     });
@@ -95,8 +102,7 @@ static void thrown()
         auto window = app.window(mimi::WindowCreateInfo().setTitle("Throws").setSize({320, 320}));
         auto list = window.add<mimi::List>([](mimi::Node, MimiRowKey) { throw std::runtime_error("from a row"); },
                                            mimi::ListCreateInfo(), mimi::Layout().grow(1));
-        MimiRowKey key = 1;
-        mimiSetRows(list.handle(), 1, &key);
+        list.setRows({1});
         // If the row is never built, the loop still ends.
         timer = app.timer(2000, [&app] { app.requestExit(); });
     });

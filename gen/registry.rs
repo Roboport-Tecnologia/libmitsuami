@@ -25,6 +25,10 @@ pub struct Decl {
     /// For a node parameter only one call makes: that call and its output,
     /// `mimiCreateTextAreaROP.column`.
     pub made: Option<String>,
+    /// For a node parameter: the kinds it takes (`all`: any node).
+    pub kinds: Option<Vec<String>>,
+    /// For a node output that's always one kind: that kind.
+    pub kind: Option<String>,
 }
 
 impl Decl {
@@ -406,6 +410,8 @@ fn decl(node: roxmltree::Node) -> Decl {
         values: node.attribute("values").map(str::to_string),
         mask: node.attribute("mask").map(str::to_string),
         made: node.attribute("made").map(str::to_string),
+        kinds: node.attribute("kinds").map(|k| list(Some(k))),
+        kind: node.attribute("kind").map(str::to_string),
     }
 }
 

@@ -140,8 +140,10 @@ namespace mimi {{
             let _ = writeln!(keep, "        made.{0}_ = {0};", o.name);
             let _ = writeln!(
                 body,
-                "    /** What `{}` made with it. */\n    Node {1}() const {{ return Node(app(), {1}_); }}",
-                command.name, o.name
+                "    /** What `{}` made with it. */\n    {2} {1}() const {{ return {2}(app(), {1}_); }}",
+                command.name,
+                o.name,
+                kind_class(o)
             );
         }
         let (signature, instance, app, parent_line, layout_line) = if info
@@ -648,6 +650,7 @@ impl Gen<'_> {
             self.event_method(&mut node, e, "Node");
         }
         node.push_str(&self.node_requests());
+        node.push_str(&self.node_methods("all"));
         self.out
             .push_str(&format!("{NODE_CLASS_HEAD}{node}{NODE_CLASS_TAIL}"));
 
@@ -668,6 +671,7 @@ impl Gen<'_> {
                 "    {class}() = default;\n    {class}(App &app, MimiNode node) : Node(app, node) {{}}"
             );
             self.create(&mut body, kind, &class);
+            body.push_str(&self.node_methods(&kind.name));
             for s in setters
                 .iter()
                 .filter(|s| applies_to(&s.property.kinds, &kind.name))
@@ -684,6 +688,298 @@ impl Gen<'_> {
                 "/** A node of kind `{}`. */\nclass {class} : public Node {{\npublic:\n{body}}};\n",
                 kind.name
             ));
+        }
+    }
+
+    /// The calls that take a node first, as methods of the classes of the
+    /// kinds its `kinds=` names (`all`: `mimi::Node`'s). A getter, whose one
+    /// output is last, gives it; node parameters take a `mimi::Node`, arrays
+    /// a vector too, and a string a `std::string` too.
+    fn node_methods(&self, kind: &str) -> String {
+        // Called as the header's own methods, or another way: the families
+        // of property setters, the create calls, requests, the canvas.
+        const OWN: [&str; 4] = [
+            "mimiSetLayout",
+            "mimiDestroyNode",
+            "mimiGetNodeInstance",
+            "mimiSetNodeDebugName",
+        ];
+        let mut out = String::new();
+        for c in self
+            .r
+            .commands
+            .iter()
+            .filter(|c| c.core && c.answer.is_none() && !OWN.contains(&c.name.as_str()))
+        {
+            let Some(node) = c
+                .params
+                .first()
+                .filter(|p| p.base == "MimiNode" && !p.pointer())
+            else {
+                continue;
+            };
+            let Some(kinds) = &node.kinds else { continue };
+            if c.name.ends_with("Property") || c.name.starts_with("mimiCreate") {
+                continue;
+            }
+            let all = kinds.iter().any(|k| k == "all");
+            if (kind == "all") != all || (!all && !kinds.iter().any(|k| k == kind)) {
+                continue;
+            }
+            self.node_method(&mut out, c);
+        }
+        out
+    }
+
+    fn node_method(&self, out: &mut String, c: &crate::registry::Command) {
+        let rest = &c.params[1..];
+        let name = c.name.strip_prefix("mimi").expect("mimi…");
+        // The two-call idiom: the array, as a vector.
+        if let Some(cap) = rest.iter().position(|p| p.name.ends_with("CapacityInput")) {
+            if cap + 3 != rest.len() {
+                return;
+            }
+            let array = &rest[cap + 2];
+            let (before, ins) = self.cpp_params(&rest[..cap]);
+            let method = name
+                .strip_prefix("Enumerate")
+                .or_else(|| name.strip_prefix("Get"))
+                .unwrap_or(name);
+            let method = method[..1].to_ascii_lowercase() + &method[1..];
+            let pre = if ins.is_empty() {
+                String::new()
+            } else {
+                format!("{}, ", ins.join(", "))
+            };
+            let (ret, elem, convert) = match array.base.as_str() {
+                "char" => ("std::string".to_string(), "char".to_string(), "std::string(items_.data(), count_ ? count_ - 1 : 0)".to_string()),
+                "MimiNode" => (
+                    "std::vector<Node>".to_string(),
+                    "MimiNode".to_string(),
+                    "[&] { std::vector<Node> nodes_; for (MimiNode handle_ : items_) nodes_.emplace_back(app(), handle_); return nodes_; }()".to_string(),
+                ),
+                other => (format!("std::vector<{other}>"), other.to_string(), "items_".to_string()),
+            };
+            let init = self
+                .r
+                .structure(&elem)
+                .and_then(Struct::type_value)
+                .map(|ty| {
+                    format!("        for (auto &item_ : items_)\n            item_.type = {ty};\n")
+                })
+                .unwrap_or_default();
+            let _ = writeln!(
+                out,
+                "    /** `{cmd}`, both calls. */
+    {ret} {method}({before}) const
+    {{
+        uint32_t count_ = 0;
+        std::vector<{elem}> items_;
+        for (;;) {{
+            MimiResult result_ = {cmd}(handle(), {pre}0, &count_, nullptr);
+            detail::check(result_, \"{cmd}\");
+            if (MIMI_FAILED(result_))
+                return {{}};
+            items_.assign(count_, {elem}{{}});
+{init}            result_ = {cmd}(handle(), {pre}count_, &count_, items_.data());
+            if (result_ != MIMI_ERROR_SIZE_INSUFFICIENT)
+                break;
+        }}
+        items_.resize(count_);
+        return {convert};
+    }}",
+                cmd = c.name,
+                before = before.join(", ")
+            );
+            return;
+        }
+        // A getter: its one output, last.
+        let getter = rest.last().filter(|p| {
+            p.pointer()
+                && !p.ty.starts_with("const")
+                && p.len.is_none()
+                && p.base != "char"
+                && p.base != "void"
+        });
+        let (inputs, output) = match getter {
+            Some(o)
+                if rest[..rest.len() - 1]
+                    .iter()
+                    .all(|p| !p.pointer() || p.ty.starts_with("const")) =>
+            {
+                (&rest[..rest.len() - 1], Some(o))
+            }
+            _ => (rest, None),
+        };
+        if output.is_none()
+            && rest
+                .iter()
+                .any(|p| p.pointer() && !p.ty.starts_with("const"))
+        {
+            return; // outputs it can't give back: the C call stays the way
+        }
+        let (decls, args) = self.cpp_params(inputs);
+        let args = std::iter::once("handle()".to_string())
+            .chain(args)
+            .collect::<Vec<_>>();
+        if let Some(o) = output {
+            let method = name.strip_prefix("Get").unwrap_or(name);
+            let method = method[..1].to_ascii_lowercase() + &method[1..];
+            // The output, given back: its value in a local of its own name
+            // with `_` after, which hides no member or global.
+            let value = crate::registry::Decl {
+                ty: o.base.clone(),
+                ..o.clone()
+            };
+            let ty = self.cpp_type(&value);
+            let (ret, wrap) = if o.base == "MimiNode" {
+                ("Node".to_string(), "Node(app(), out_)".to_string())
+            } else if ty != o.base {
+                (ty.clone(), format!("static_cast<{ty}>(out_)"))
+            } else {
+                (ty, "out_".to_string())
+            };
+            let _ = writeln!(
+                out,
+                "    /** `{cmd}`. */\n    {ret} {method}({decls}) const\n    {{\n        {base} out_{{}};\n        detail::check({cmd}({args}, &out_), \"{cmd}\");\n        return {wrap};\n    }}",
+                cmd = c.name,
+                decls = decls.join(", "),
+                base = o.base,
+                args = args.join(", ")
+            );
+        } else {
+            let method = name[..1].to_ascii_lowercase() + &name[1..];
+            let _ = writeln!(
+                out,
+                "    /** `{cmd}`. */\n    Result {method}({decls}) const {{ return detail::check({cmd}({args}), \"{cmd}\"); }}",
+                cmd = c.name,
+                decls = decls.join(", "),
+                args = args.join(", ")
+            );
+            // An array as a vector too, and a string as a std::string.
+            self.overloads(out, &method, inputs);
+        }
+    }
+
+    /// C++ parameters for C ones, and what to pass for each: a node as a
+    /// `mimi::Node`, a flag as a `bool`, an enum as its `enum class`, one
+    /// struct by reference.
+    fn cpp_params(&self, params: &[Decl]) -> (Vec<String>, Vec<String>) {
+        let (mut decls, mut args) = (Vec::new(), Vec::new());
+        for p in params {
+            if p.base == "MimiNode" && !p.pointer() {
+                decls.push(format!("const Node &{}", p.name));
+                args.push(format!("{}.handle()", p.name));
+            } else if p.base == "MimiBool32" && !p.pointer() {
+                decls.push(format!("bool {}", p.name));
+                args.push(format!("{} ? MIMI_TRUE : MIMI_FALSE", p.name));
+            } else if p.pointer()
+                && p.len.is_none()
+                && p.ty.starts_with("const ")
+                && self.r.structure(&p.base).is_some()
+            {
+                decls.push(format!("const {} &{}", p.base, p.name));
+                args.push(format!("&{}", p.name));
+            } else {
+                let ty = self.cpp_type(p);
+                if ty != p.ty && !p.pointer() {
+                    decls.push(format!("{ty} {}", p.name));
+                    args.push(format!("static_cast<{}>({})", p.ty, p.name));
+                } else {
+                    decls.push(p.declare(&p.name));
+                    args.push(p.name.clone());
+                }
+            }
+        }
+        (decls, args)
+    }
+
+    /// The vector and `std::string` forms of a method on `inputs`.
+    fn overloads(&self, out: &mut String, method: &str, inputs: &[Decl]) {
+        if let Some(i) = inputs.iter().position(|p| {
+            p.pointer()
+                && p.len
+                    .as_deref()
+                    .is_some_and(|l| inputs.iter().any(|c| c.name == l))
+        }) {
+            let array = &inputs[i];
+            let count = inputs
+                .iter()
+                .position(|c| Some(c.name.as_str()) == array.len.as_deref())
+                .expect("checked");
+            let elem = if array.base == "MimiNode" {
+                "Node".to_string()
+            } else if array.base == "char" {
+                "std::string".to_string()
+            } else {
+                array.base.clone()
+            };
+            let mut decls = Vec::new();
+            let mut call = Vec::new();
+            let mut prep = String::new();
+            let (other_decls, other_args) = self.cpp_params(inputs);
+            for (j, p) in inputs.iter().enumerate() {
+                if j == count {
+                    call.push(format!("static_cast<uint32_t>({}.size())", array.name));
+                } else if j == i {
+                    decls.push(format!("const std::vector<{elem}> &{}", array.name));
+                    match array.base.as_str() {
+                        "MimiNode" => {
+                            prep = format!(
+                                "        std::vector<MimiNode> handles_;\n        for (const Node &each_ : {0})\n            handles_.push_back(each_.handle());\n",
+                                array.name
+                            );
+                            call.push("handles_.data()".to_string());
+                        }
+                        "char" => {
+                            prep = format!(
+                                "        std::vector<const char *> strings_;\n        for (const std::string &each_ : {0})\n            strings_.push_back(each_.c_str());\n",
+                                array.name
+                            );
+                            call.push("strings_.data()".to_string());
+                        }
+                        _ => call.push(format!("{}.data()", array.name)),
+                    }
+                } else {
+                    decls.push(other_decls[j].clone());
+                    call.push(p.name.clone());
+                }
+            }
+            let _ = other_args;
+            let _ = writeln!(
+                out,
+                "    Result {method}({}) const\n    {{\n{prep}        return {method}({});\n    }}",
+                decls.join(", "),
+                call.join(", ")
+            );
+            return;
+        }
+        let strings: Vec<usize> = inputs
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.string())
+            .map(|(j, _)| j)
+            .collect();
+        if strings.len() == 1 {
+            let (mut decls, _) = self.cpp_params(inputs);
+            let s = &inputs[strings[0]].name;
+            decls[strings[0]] = format!("const std::string &{s}");
+            let call: Vec<String> = inputs
+                .iter()
+                .map(|p| {
+                    if &p.name == s {
+                        format!("{s}.c_str()")
+                    } else {
+                        p.name.clone()
+                    }
+                })
+                .collect();
+            let _ = writeln!(
+                out,
+                "    Result {method}({}) const {{ return {method}({}); }}",
+                decls.join(", "),
+                call.join(", ")
+            );
         }
     }
 
@@ -1074,8 +1370,10 @@ impl Gen<'_> {
             let _ = writeln!(keep, "        made.{0}_ = {0};", o.name);
             let _ = writeln!(
                 out,
-                "    /** What `{}` made with it. */\n    Node {1}() const {{ return Node(app(), {1}_); }}",
-                command.name, o.name
+                "    /** What `{}` made with it. */\n    {2} {1}() const {{ return {2}(app(), {1}_); }}",
+                command.name,
+                o.name,
+                kind_class(o)
             );
         }
         if info.member("parent").is_some() {
@@ -1147,6 +1445,17 @@ impl Gen<'_> {
             out.push_str("public:\n");
         }
     }
+}
+
+/// The class of a node output: its kind's, where the registry says it's
+/// always one (`kind=`), else `Node`.
+fn kind_class(output: &Decl) -> String {
+    output
+        .kind
+        .as_deref()
+        .and_then(|k| k.strip_prefix("MIMI_NODE_KIND_"))
+        .map(camel)
+        .unwrap_or_else(|| "Node".to_string())
 }
 
 /// The C++ form of a callback a create info takes: (its holder in
