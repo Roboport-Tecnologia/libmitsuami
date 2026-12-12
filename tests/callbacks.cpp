@@ -2,13 +2,9 @@
 // Broadway display. A list, a table and a tree whose rows lambdas build, and
 // a drawn widget a lambda draws on a mimi::Canvas; then a row builder that
 // throws, which ends the loop and makes App::run() throw. Exits 1 if
-// anything failed.
-//
-// Each App runs in a process of its own: mitsuami c-api 6a3de99 still draws
-// a destroyed instance's drawn widget in the next instance, with its freed
-// callback (reported).
+// anything failed. Both Apps run in one process, one after the other: none
+// of the first's callbacks may run in the second.
 #include <cstdio>
-#include <cstdlib>
 #include <stdexcept>
 #include <string>
 
@@ -112,13 +108,9 @@ static void thrown()
     }
 }
 
-int main(int argc, char **argv)
+int main()
 {
-    if (argc > 1 && std::string(argv[1]) == "thrown") {
-        thrown();
-        return failed;
-    }
     built();
-    CHECK(std::system((std::string("\"") + argv[0] + "\" thrown").c_str()) == 0);
+    thrown();
     return failed;
 }
