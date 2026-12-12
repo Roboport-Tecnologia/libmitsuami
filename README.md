@@ -143,6 +143,20 @@ return app.run();
 - `mimi::Layout` names each field it's given in the mask, so it's exact
   for a change as for a new node.
 - `mimi::Timer`, from `app.timer(ms, f)`, stops when it's destroyed.
+- Lists, tables and trees build their rows with a lambda, and a drawn
+  widget draws with one on a `mimi::Canvas`. The App keeps each until its
+  node is destroyed:
+
+  ```cpp
+  auto list = column.add<mimi::List>([](mimi::Node row, MimiRowKey key) {
+      row.add<mimi::Text>("Row " + std::to_string(key));
+  });
+  auto drawn = column.add<mimi::Drawn>([color](mimi::Canvas canvas, MimiExtent2Df size) {
+      canvas.drawRect({{0, 0}, {size.width, size.height}}, 4, color, 0);
+  }, mimi::DrawnCreateInfo().setSize({64, 64}));
+  ```
+
+  An exception thrown by one ends the loop, and `run()` throws it.
 - A call that makes a request takes a handler for its one answer, and
   gives a `mimi::Request` to `cancel()`:
   `app.showAlert(info, [](const mimi::AlertAnsweredEvent &answer) {...})`.

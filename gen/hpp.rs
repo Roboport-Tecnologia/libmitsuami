@@ -39,6 +39,7 @@ impl Gen<'_> {
         g.structs(|s| s.core);
         g.events();
         g.layout();
+        g.canvas();
         g.out.push_str(NODE_HEAD);
         g.kinds();
         let (app_requests, definitions) = g.requests();
@@ -853,6 +854,81 @@ impl Gen<'_> {
         out
     }
 
+    /// `mimi::Canvas`: the calls that take a `MimiCanvas` first, as its
+    /// methods, valid while a draw callback runs.
+    fn canvas(&mut self) {
+        let name = self.name("Canvas");
+        let mut body = String::new();
+        for c in self
+            .r
+            .commands
+            .iter()
+            .filter(|c| c.core && c.params.first().is_some_and(|p| p.base == "MimiCanvas"))
+        {
+            let method = c.name.strip_prefix("mimiCanvas").expect("mimiCanvas…");
+            let method = method[..1].to_ascii_lowercase() + &method[1..];
+            let rest = &c.params[1..];
+            // A single struct by pointer is a reference in C++.
+            let by_ref = |d: &Decl| {
+                d.pointer()
+                    && d.len.is_none()
+                    && d.ty.starts_with("const ")
+                    && self.r.structure(&d.base).is_some()
+            };
+            let decls: Vec<String> = rest
+                .iter()
+                .map(|d| {
+                    if by_ref(d) {
+                        format!("const {} &{}", d.base, d.name)
+                    } else {
+                        d.declare(&d.name)
+                    }
+                })
+                .collect();
+            let names: Vec<String> = std::iter::once("canvas_".to_string())
+                .chain(rest.iter().map(|d| {
+                    if by_ref(d) {
+                        format!("&{}", d.name)
+                    } else {
+                        d.name.clone()
+                    }
+                }))
+                .collect();
+            let _ = writeln!(
+                body,
+                "    /** `{0}`. */\n    Result {method}({1}) const {{ return detail::check({0}({2}), \"{0}\"); }}",
+                c.name,
+                decls.join(", "),
+                names.join(", ")
+            );
+            // An array and its count as a vector too.
+            if rest.len() >= 2 && rest[1].len.as_deref() == Some(rest[0].name.as_str()) {
+                let elem = &rest[1].base;
+                let others = &rest[2..];
+                let decls: Vec<String> =
+                    std::iter::once(format!("const std::vector<{elem}> &{}", rest[1].name))
+                        .chain(others.iter().map(|d| d.declare(&d.name)))
+                        .collect();
+                let args: Vec<String> = [format!(
+                    "static_cast<uint32_t>({0}.size()), {0}.data()",
+                    rest[1].name
+                )]
+                .into_iter()
+                .chain(others.iter().map(|d| d.name.clone()))
+                .collect();
+                let _ = writeln!(
+                    body,
+                    "    Result {method}({}) const {{ return {method}({}); }}",
+                    decls.join(", "),
+                    args.join(", ")
+                );
+            }
+        }
+        self.line(format!(
+            "/** A drawn widget's canvas while its draw callback runs: a handle, gone when it returns. */\nclass {name} {{\npublic:\n    explicit {name}(MimiCanvas canvas) : canvas_(canvas) {{}}\n    MimiCanvas handle() const noexcept {{ return canvas_; }}\n{body}\nprivate:\n    MimiCanvas canvas_;\n}};\n"
+        ));
+    }
+
     /// An event any node can send: of every kind, or turned on by a call or
     /// a property every node takes.
     fn event_for_all(&self, e: &Struct) -> bool {
@@ -1017,6 +1093,33 @@ impl Gen<'_> {
     }}",
                 cmd = command.name
             );
+            // A callback the create info takes, as a C++ callable.
+            for m in &info.members {
+                let Some((holder, trampoline, field, takes, doc)) = callback_adapter(&m.base)
+                else {
+                    continue;
+                };
+                let _ = writeln!(
+                    out,
+                    "    /** Made with `{f}` as its `{member}`: {doc}. It's kept until the node is destroyed,
+        and takes the create info's `userData`. */
+    template <class F, std::enable_if_t<std::is_invocable_v<F &, {takes}>, int> = 0>
+    static {class} create(const Node &parent, F {f}, {info_class} info = {{}}, const Layout &layout = Layout())
+    {{
+        auto callback = std::make_unique<detail::{holder}>();
+        callback->app = &parent.app();
+        callback->{field} = std::move({f});
+        info.{member} = &detail::{trampoline};
+        info.userData = callback.get();
+        {class} made = create(parent, info, layout);
+        if (made)
+            detail::keep(parent.app(), made.handle(), std::move(callback));
+        return made;
+    }}",
+                    f = field,
+                    member = m.name
+                );
+            }
         } else {
             let _ = writeln!(
                 out,
@@ -1040,6 +1143,44 @@ impl Gen<'_> {
             }
             out.push_str("public:\n");
         }
+    }
+}
+
+/// The C++ form of a callback a create info takes: (its holder in
+/// `detail`, the trampoline, the holder's field, what the callable takes,
+/// what it does).
+fn callback_adapter(
+    pfn: &str,
+) -> Option<(
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+)> {
+    match pfn {
+        "PFN_mimiBuildRowCallback" => Some((
+            "RowCallback",
+            "buildRow",
+            "build",
+            "Node, MimiRowKey",
+            "it builds each row, given the row's container and key",
+        )),
+        "PFN_mimiBuildCellCallback" => Some((
+            "CellCallback",
+            "buildCell",
+            "build",
+            "Node, MimiRowKey, uint32_t",
+            "it builds each cell, given the cell's container, its row's key and its column",
+        )),
+        "PFN_mimiDrawCallback" => Some((
+            "DrawCallback",
+            "draw",
+            "draw",
+            "Canvas, MimiExtent2Df",
+            "it draws the widget on the canvas, at its size",
+        )),
+        _ => None,
     }
 }
 
@@ -1088,6 +1229,7 @@ const PREAMBLE: &str = r#"/* C++ over mitsuami's C API, as Vulkan-Hpp is to Vulk
 #include <cstdio>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -1194,6 +1336,27 @@ using Handler = std::function<void(const MimiEventDataBaseHeader *)>;
 inline MimiInstance instanceOf(const Node &node);
 inline MimiInstance appInstance(const App &app);
 inline MimiNode createNode(const Node &parent, MimiNodeKind kind, const char *text, const Layout &layout);
+
+/** A node's callback in C++, kept by its App until the node is destroyed: the C callback's
+    `userData` points to it. */
+struct Callback {
+    App *app = nullptr;
+    virtual ~Callback() = default;
+};
+struct RowCallback : Callback {
+    std::function<void(Node row, MimiRowKey key)> build;
+};
+struct CellCallback : Callback {
+    std::function<void(Node cell, MimiRowKey key, uint32_t column)> build;
+};
+struct DrawCallback : Callback {
+    std::function<void(Canvas canvas, MimiExtent2Df size)> draw;
+};
+inline void buildRow(MimiNode list, MimiNode row, MimiRowKey key, void *userData);
+inline void buildCell(MimiNode table, MimiNode cell, MimiRowKey key, uint32_t column, void *userData);
+inline void draw(MimiNode node, MimiCanvas canvas, MimiExtent2Df size, void *userData);
+inline void keep(App &app, MimiNode node, std::unique_ptr<Callback> callback);
+template <class F> void guarded(App &app, F &&f) noexcept;
 /** `f` as a handler for `E`: called with the event if it takes one, else with nothing. */
 template <class E, class F> Handler handler(F f)
 {
@@ -1432,6 +1595,9 @@ private:
 
     template <class E, class F> Request request(MimiResult result, MimiRequest request, const char *function, F f);
 
+    friend void detail::keep(App &, MimiNode, std::unique_ptr<detail::Callback>);
+    template <class F> friend void detail::guarded(App &, F &&) noexcept;
+
     void dispatch(const MimiEventDataBaseHeader *event)
     {
         // An answer ends its request: its handler goes with it.
@@ -1454,8 +1620,10 @@ private:
                     handler(event);
                 }
             }
-            if (event->type == MIMI_TYPE_EVENT_DATA_NODE_DESTROYED)
+            if (event->type == MIMI_TYPE_EVENT_DATA_NODE_DESTROYED) {
                 nodes_.erase(header.node);
+                callbacks_.erase(header.node);
+            }
         }
         if (event->type == MIMI_TYPE_EVENT_DATA_TIMER_FIRED) {
             auto found = timers_.find(reinterpret_cast<const MimiEventDataTimerFired *>(event)->timer);
@@ -1481,6 +1649,7 @@ private:
     std::unordered_map<std::underlying_type_t<MimiStructureType>, detail::Handler> handlers_;
     std::unordered_map<MimiTimer, std::function<void()>> timers_;
     std::unordered_map<MimiRequest, detail::Handler> requests_;
+    std::unordered_map<MimiNode, std::unique_ptr<detail::Callback>> callbacks_;
 };
 
 /** A timer, which stops when it's destroyed. Moved, not copied; it mustn't outlive its App. */
@@ -1594,6 +1763,47 @@ template <class PFN> MimiResult proc(MimiInstance instance, const char *name, PF
     check(result, "mimiGetInstanceProcAddr");
     function = MIMI_SUCCEEDED(result) ? reinterpret_cast<PFN>(found) : nullptr;
     return result;
+}
+
+inline void keep(App &app, MimiNode node, std::unique_ptr<Callback> callback)
+{
+    app.callbacks_[node] = std::move(callback);
+}
+
+/** Runs a callback the library calls: an exception can't unwind through it, so it ends the
+    loop and App::run() throws it. */
+template <class F> void guarded(App &app, F &&f) noexcept
+{
+#if !defined(MIMI_HPP_NO_EXCEPTIONS)
+    try {
+        f();
+    } catch (...) {
+        if (!app.pending_)
+            app.pending_ = std::current_exception();
+        mimiRequestExit(app.instance_);
+    }
+#else
+    (void)app;
+    f();
+#endif
+}
+
+inline void buildRow(MimiNode, MimiNode row, MimiRowKey key, void *userData)
+{
+    RowCallback &callback = *static_cast<RowCallback *>(userData);
+    guarded(*callback.app, [&] { callback.build(Node(*callback.app, row), key); });
+}
+
+inline void buildCell(MimiNode, MimiNode cell, MimiRowKey key, uint32_t column, void *userData)
+{
+    CellCallback &callback = *static_cast<CellCallback *>(userData);
+    guarded(*callback.app, [&] { callback.build(Node(*callback.app, cell), key, column); });
+}
+
+inline void draw(MimiNode, MimiCanvas canvas, MimiExtent2Df size, void *userData)
+{
+    DrawCallback &callback = *static_cast<DrawCallback *>(userData);
+    guarded(*callback.app, [&] { callback.draw(Canvas(canvas), size); });
 }
 
 inline MimiNode createNode(const Node &parent, MimiNodeKind kind, const char *text, const Layout &layout)
