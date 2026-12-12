@@ -4,7 +4,9 @@ mitsuami's C ABI as one shared library, packaged for CMake, Meson,
 pkg-config and plain make. The functions come from mitsuami's
 `mitsuami-ffi` crate, and with the `extras` feature from
 `mitsuami-extras-ffi` too. This repository only builds them into
-`libmitsuami` and installs it.
+`libmitsuami` and installs it. How to use the functions, with an
+example, is in `mitsuami-ffi`'s README (`crates/mitsuami-ffi/README.md`
+in mitsuami).
 
 Building needs Rust (the version in `rust-toolchain.toml`) and a C
 compiler. On Linux, the GTK 4 development files. With `kde`, Qt 6 and
