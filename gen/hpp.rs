@@ -100,7 +100,8 @@ impl Gen<'_> {
     }
 
     /// An enum's values' names without their common prefix (and a mask
-    /// bit's `_BIT`), in camel case, a tag kept upper case.
+    /// bit's `_BIT`), in camel case after an `e`, a tag kept upper case:
+    /// `eFitContentHeight`.
     fn value_names(&self, e: &Enum) -> Vec<(String, String)> {
         let names: Vec<&str> = e.values.iter().map(|v| v.name.as_str()).collect();
         let mut prefix = String::from("MIMI_");
@@ -136,11 +137,10 @@ impl Gen<'_> {
                         rest = r.to_string();
                     }
                 }
-                let mut name = camel(&rest) + &tag;
-                if name.starts_with(|c: char| c.is_ascii_digit()) {
-                    name = format!("N{name}");
-                }
-                (name, v.name.clone())
+                // `e` first, as Vulkan-Hpp has it: a platform's macros
+                // (X11's `Success` and `None`, Windows' `ERROR`) can't meet
+                // a value, and one starting with a digit is a name.
+                (format!("e{}{tag}", camel(&rest)), v.name.clone())
             })
             .collect()
     }
@@ -204,7 +204,7 @@ impl Gen<'_> {
             let _ = writeln!(body, "    {n} = {c},");
         }
         self.out.push_str(&format!(
-            "/** What a call did: `Result::Success` and the positive codes succeeded. */\nenum class Result : std::underlying_type_t<MimiResult> {{\n{body}}};\n\n"
+            "/** What a call did: `Result::eSuccess` and the positive codes succeeded. */\nenum class Result : std::underlying_type_t<MimiResult> {{\n{body}}};\n\n"
         ));
         self.names.insert("Result".into());
     }
@@ -315,7 +315,7 @@ impl Gen<'_> {
             .clone();
         self.line("/** A node's layout, built field by field: each setter names its field in the mask, so a");
         self.line("    Layout is exact for a change as for a new node.");
-        self.line("        mimi::Layout{}.gap(mimi::Spacing::Md).padding(mimi::Spacing::Lg) */");
+        self.line("        mimi::Layout{}.gap(mimi::Spacing::eMd).padding(mimi::Spacing::eLg) */");
         self.line("class Layout {\npublic:");
         self.line("    Layout() { info_.type = MIMI_TYPE_LAYOUT_INFO; }");
         // A member counted by another is set with it.
@@ -661,7 +661,7 @@ const PREAMBLE: &str = r#"/* C++ over mitsuami's C API, as Vulkan-Hpp is to Vulk
        mimi::App app{{.id = "com.example.Counter", .name = "Counter"}};
        app.onReady([&] {
            auto window = app.window({.title = "Counter", .size = {320, 0}});
-           auto column = window.add<mimi::Container>(mimi::Layout{}.gap(mimi::Spacing::Md));
+           auto column = window.add<mimi::Container>(mimi::Layout{}.gap(mimi::Spacing::eMd));
            auto label = column.add<mimi::Text>("Not clicked yet");
            column.add<mimi::Button>("Click me").onClicked([&clicks, label] {
                label.setText("Clicked " + std::to_string(++clicks) + " times");

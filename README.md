@@ -98,7 +98,7 @@ mimi::App app{{.id = "com.example.Counter", .name = "Counter"}};
 unsigned clicks = 0;
 app.onReady([&] {
     auto window = app.window({.title = "Counter", .size = {320, 0}});
-    auto column = window.add<mimi::Container>(mimi::Layout{}.gap(mimi::Spacing::Md));
+    auto column = window.add<mimi::Container>(mimi::Layout{}.gap(mimi::Spacing::eMd));
     auto label = column.add<mimi::Text>("Not clicked yet");
     column.add<mimi::Button>("Click me").onClicked([&clicks, label] {
         label.setText("Clicked " + std::to_string(++clicks) + " times");
@@ -115,7 +115,10 @@ return app.run();
   that kind's setters and events only, so a property its kind doesn't take
   doesn't compile. Nodes are handles that own nothing, copied freely.
   `parent.add<T>(...)` makes one.
-- `enum class` for enums, `mimi::Flags` for masks. The create infos fill
+- `enum class` for enums, each value after an `e` as in Vulkan-Hpp
+  (`mimi::Spacing::eMd`, `mimi::Result::eSuccess`), so platform macros
+  such as X11's `Success` and `None` can't meet them; `mimi::Flags` for
+  masks. The create infos fill
   their own `type`: designated initialisers in C++20, chained setters
   (`WindowCreateInfo().setTitle("Counter")`) in C++17.
 - `mimi::Layout` names each field it's given in the mask, so it's exact

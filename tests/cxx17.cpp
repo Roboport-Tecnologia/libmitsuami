@@ -4,6 +4,14 @@
 // doesn't: events with their data, timers, flags and the other create calls.
 #include <string>
 
+// Xlib first, as an app on MIMI_ROP_xlib_surface may have it: its macros
+// (Success, None, Bool, Status) mustn't meet the header's names.
+#if defined(__has_include)
+#if __has_include(<X11/Xlib.h>)
+#include <X11/Xlib.h>
+#endif
+#endif
+
 #include <mitsuami/mitsuami.hpp>
 
 int main()
@@ -16,22 +24,22 @@ int main()
         auto window = app.window(mimi::WindowCreateInfo()
                                      .setTitle("C++17")
                                      .setSize({320, 0})
-                                     .setFlags(mimi::WindowCreateFlagBits::DestroyOnClose)
-                                     .setSizing(mimi::WindowSizing::FitContentHeight));
-        auto row = window.add<mimi::Container>(mimi::Layout().direction(mimi::LayoutDirection::Row).grow(1));
+                                     .setFlags(mimi::WindowCreateFlagBits::eDestroyOnClose)
+                                     .setSizing(mimi::WindowSizing::eFitContentHeight));
+        auto row = window.add<mimi::Container>(mimi::Layout().direction(mimi::LayoutDirection::eRow).grow(1));
         auto check = row.add<mimi::Checkbox>(std::string("On"));
         check.onToggled([](const mimi::ToggledEvent &event) { (void)event.checked; });
         check.setChecked(true);
-        row.add<mimi::Button>("Cancel").setButtonRole(mimi::ButtonRole::Cancel);
-        auto scroll = row.add<mimi::ScrollView>(mimi::ScrollViewCreateInfo().setAxes(mimi::ScrollAxes::Both));
+        row.add<mimi::Button>("Cancel").setButtonRole(mimi::ButtonRole::eCancel);
+        auto scroll = row.add<mimi::ScrollView>(mimi::ScrollViewCreateInfo().setAxes(mimi::ScrollAxes::eBoth));
         scroll.content().add<mimi::Select>().setOptions({"One", "Two"});
         row.onNodeDestroyed([] {});
-        timer = app.timer(50, [&app] { app.requestExit(); }, mimi::TimerCreateFlagBits::Repeat);
+        timer = app.timer(50, [&app] { app.requestExit(); }, mimi::TimerCreateFlagBits::eRepeat);
     });
     app.on<mimi::WindowCloseRequestedEvent>([](const mimi::WindowCloseRequestedEvent &) {});
     try {
         return app.run();
     } catch (const mimi::Error &error) {
-        return error.result() == mimi::Result::Success ? 0 : 1;
+        return error.result() == mimi::Result::eSuccess ? 0 : 1;
     }
 }
