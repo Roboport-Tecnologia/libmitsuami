@@ -24,8 +24,7 @@ regenerate their headers and registry. Nothing here defines ABI code.
   (the CMake component and pkg-config module `mitsuami++`). Both cover
   the core's registry, not the extensions'. They read the registry as
   any binding would; a fact it lacks is added in mitsuami-ffi-gen, not
-  guessed here (the naming fallbacks in `helpers.rs` are until it has
-  them).
+  guessed here.
 - `CMakeLists.txt` and `cmake/`, `meson.build` with `meson_options.txt` and
   `include/meson.build`, `Makefile`, `mitsuami.pc.in`: the three
   packagings. Each runs Cargo, then renames the library and adds the links.

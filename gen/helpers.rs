@@ -6,7 +6,7 @@
 
 use std::fmt::Write as _;
 
-use crate::registry::{Command, Decl, Registry, Struct, camel, screaming};
+use crate::registry::{Command, Decl, Registry, Struct, camel};
 
 /// The header, or why the registry can't make it.
 pub fn generate(registry: &Registry) -> String {
@@ -564,33 +564,19 @@ static inline MimiResult {textf}(MimiNode node, MimiTextProperty property, const
     }
 }
 
-/// The layout flag bit a `MimiLayoutInfo` member is masked by: the
-/// registry's word, else the bit named for it, else the bit whose comment
-/// names it (`position` and `inset`).
+/// The layout flag bit a `MimiLayoutInfo` member is masked by, as the
+/// registry says (`mask`).
 pub fn mask_bit(member: &Decl, bits: &crate::registry::Enum) -> String {
-    let conventional = format!("MIMI_LAYOUT_{}_BIT", screaming(&member.name));
-    let quoted = format!("`{}`", member.name);
-    member
+    let bit = member
         .mask
         .clone()
-        .or_else(|| {
-            bits.values
-                .iter()
-                .find(|b| b.name == conventional)
-                .map(|b| b.name.clone())
-        })
-        .or_else(|| {
-            bits.values
-                .iter()
-                .find(|b| b.comment.contains(&quoted))
-                .map(|b| b.name.clone())
-        })
-        .unwrap_or_else(|| {
-            panic!(
-                "no MimiLayoutFlagBits bit for MimiLayoutInfo.{}",
-                member.name
-            )
-        })
+        .unwrap_or_else(|| panic!("MimiLayoutInfo.{} has no mask in the registry", member.name));
+    assert!(
+        bits.values.iter().any(|b| b.name == bit),
+        "MimiLayoutInfo.{}'s mask {bit} isn't a MimiLayoutFlagBits",
+        member.name
+    );
+    bit
 }
 
 /// The create info a create command takes second.

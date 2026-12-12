@@ -69,7 +69,6 @@ impl Struct {
 #[derive(Clone, Debug)]
 pub struct Value {
     pub name: String,
-    pub comment: String,
     /// The node kinds a property applies to (`all`: every kind).
     pub kinds: Option<Vec<String>>,
     /// A node kind's create command (`extension`: an extension's).
@@ -257,14 +256,13 @@ impl Registry {
                 if setters.iter().any(|s| s.name == name) || self.declares(&name) {
                     name = format!("mimiSet{short}{word}");
                 }
-                // An enum property's value is its enum: the registry's word,
-                // else the enum named as the property.
+                // An enum property's value is of the enum the registry names.
                 let mut params: Vec<Decl> = command.params[2..].to_vec();
                 if word == "Enum" {
                     let en = value
                         .value_enum
                         .clone()
-                        .unwrap_or_else(|| format!("Mimi{short}"));
+                        .unwrap_or_else(|| panic!("{} names no enum in the registry", value.name));
                     assert!(
                         self.enumeration(&en).is_some(),
                         "{}'s enum {en} isn't in the registry",
@@ -314,7 +312,6 @@ fn list(attr: Option<&str>) -> Vec<String> {
 fn value(e: roxmltree::Node) -> Value {
     Value {
         name: e.attribute("name").expect("an enum's name").to_string(),
-        comment: e.attribute("comment").unwrap_or_default().to_string(),
         kinds: e.attribute("kinds").map(|k| list(Some(k))),
         create: e.attribute("create").map(str::to_string),
         text: e.attribute("text").map(str::to_string),
