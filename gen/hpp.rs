@@ -1357,10 +1357,11 @@ inline void buildCell(MimiNode table, MimiNode cell, MimiRowKey key, uint32_t co
 inline void draw(MimiNode node, MimiCanvas canvas, MimiExtent2Df size, void *userData);
 inline void keep(App &app, MimiNode node, std::unique_ptr<Callback> callback);
 template <class F> void guarded(App &app, F &&f) noexcept;
-/** `f` as a handler for `E`: called with the event if it takes one, else with nothing. */
+/** `f` as a handler for `E`: called with the event if it takes one, else with nothing. (MSVC
+    calls the event unused when it's discarded.) */
 template <class E, class F> Handler handler(F f)
 {
-    return [f = std::move(f)](const MimiEventDataBaseHeader *event) mutable {
+    return [f = std::move(f)]([[maybe_unused]] const MimiEventDataBaseHeader *event) mutable {
         if constexpr (std::is_invocable_v<F &, const E &>)
             f(*reinterpret_cast<const E *>(event));
         else
