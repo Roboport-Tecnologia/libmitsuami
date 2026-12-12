@@ -9,7 +9,11 @@
 #
 # The library holds extras unless --no-extras, as it's built by default.
 #
-# Linux and macOS. The scratch folder defaults to a new temporary one.
+# Linux, macOS and Windows. On Windows, run it in Git Bash with Visual
+# Studio's environment (a developer prompt's, or vcvars64.bat's), and
+# Meson and pkgconf on PATH (pip install meson pkgconf). It builds with
+# MSVC there, and with CMake and Meson only: the Makefile is for Unix.
+# The scratch folder defaults to a new temporary one.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -24,25 +28,51 @@ echo "scratch: $work"
 # Installs start empty, so they show what this run installed.
 rm -rf "$work/make/prefix" "$work/cmake/prefix" "$work/meson/prefix"
 
-cmake_extras=-DMITSUAMI_EXTRAS=$( [ $extras = 1 ] && echo ON || echo OFF )
-meson_extras=-Dextras=$( [ $extras = 1 ] && echo true || echo false )
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -n 1)
-# The soname's version is the major: the C API's.
-major=${version%%.*}
-minor=${version#*.}
-minor=${minor%%.*}
+case $(uname -s) in
+    MINGW* | MSYS* | CYGWIN*) windows=1 ;;
+    *) windows=0 ;;
+esac
 
 fail() {
     echo "FAIL: $*" >&2
     exit 1
 }
 
-# Runs a built hello with its prefix's lib folder on the loader's path, if
-# it has one (the CMake builds carry an rpath and don't need it). It prints
-# the library's API version, whose major and minor are libmitsuami's, and
-# its extensions.
+# Ninja on Windows, as elsewhere CMake's default makes one build folder per
+# build (Visual Studio's generator would make one per configuration), with
+# the compiler the environment chose.
+generator=
+if [ $windows = 1 ]; then
+    command -v cl >/dev/null || fail "no cl on PATH: run this in Visual Studio's environment"
+    generator=-GNinja
+fi
+
+cmake_extras=-DMITSUAMI_EXTRAS=$( [ $extras = 1 ] && echo ON || echo OFF )
+meson_extras=-Dextras=$( [ $extras = 1 ] && echo true || echo false )
+# A Windows checkout may have CRLF line ends.
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | tr -d '\r' | head -n 1)
+# The soname's version is the major: the C API's.
+major=${version%%.*}
+minor=${version#*.}
+minor=${minor%%.*}
+
+# Where a prefix's programs find the library: lib, or on Windows bin, where
+# the DLL goes.
+runtime_dir() {
+    if [ $windows = 1 ]; then echo "$1/bin"; else echo "$1/lib"; fi
+}
+
+# Runs a built hello with the library's folder on the loader's path, if it's
+# given (the CMake builds carry an rpath, or on Windows a copy of the DLL,
+# and don't need it). It prints the library's API version, whose major and
+# minor are libmitsuami's, and its extensions.
 run() {
-    out=$(LD_LIBRARY_PATH="${2:-}" DYLD_LIBRARY_PATH="${2:-}" "$1") || fail "$1 didn't run"
+    if [ $windows = 1 ]; then
+        out=$(PATH="${2:+$2:}$PATH" "$1") || fail "$1 didn't run"
+    else
+        out=$(LD_LIBRARY_PATH="${2:-}" DYLD_LIBRARY_PATH="${2:-}" "$1") || fail "$1 didn't run"
+    fi
+    out=$(printf '%s\n' "$out" | tr -d '\r')
     case $(echo "$out" | head -n 1) in
         "mitsuami $major.$minor."*) ;;
         *) fail "$1 printed: $out" ;;
@@ -60,7 +90,11 @@ check_install() {
     prefix=$1
     lib=$prefix/lib
     [ -d "$lib" ] || lib=$prefix/lib64
-    if [ "$(uname -s)" = Darwin ]; then
+    if [ $windows = 1 ]; then
+        # The DLL keeps Cargo's name, which its import library records.
+        [ -f "$prefix/bin/mitsuami.dll" ] || fail "$prefix: no bin/mitsuami.dll"
+        [ -f "$lib/mitsuami.lib" ] || fail "$prefix: no mitsuami.lib"
+    elif [ "$(uname -s)" = Darwin ]; then
         dylib=libmitsuami.$major.dylib
         [ -f "$lib/$dylib" ] || fail "$prefix: no $dylib"
         [ "$(readlink "$lib/libmitsuami.dylib")" = "$dylib" ] || fail "$prefix: libmitsuami.dylib link"
@@ -99,103 +133,155 @@ check_install() {
     echo "ok: $prefix holds the library, its headers, its registry and mitsuami.pc"
 }
 
-meson_version=$(sed -n "s/^  version: '\([^']*\)'.*/\1/p" "$root/meson.build")
+meson_version=$(sed -n "s/^  version: '\([^']*\)'.*/\1/p" "$root/meson.build" | tr -d '\r')
 [ "$meson_version" = "$version" ] || fail "meson.build says $meson_version, Cargo.toml $version"
 
-echo "== make"
-make -C "$root" STAGE="$work/make/stage" CARGO_DIR="$work/make/cargo" EXTRAS=$extras \
-    install PREFIX="$work/make/prefix"
-check_install "$work/make/prefix"
-mkdir -p "$work/make/example"
-PKG_CONFIG_PATH="$work/make/prefix/lib/pkgconfig" \
-    make -C "$root/examples/make" -B hello
-mv "$root/examples/make/hello" "$work/make/example/hello"
-run "$work/make/example/hello" "$work/make/prefix/lib"
-
-# The counter on the C API and with the helpers, as strict C99 and C11, and
-# on mitsuami.hpp as C++20 (and without exceptions). Built and linked, not
-# run: it opens a window.
-pc() {
-    PKG_CONFIG_PATH="$work/make/prefix/lib/pkgconfig" pkg-config "$@"
-}
 strict="-Wall -Wextra -pedantic -Werror"
-for std in c99 c11; do
-    for counter in counter counter_helpers; do
-        ${CC:-cc} -std=$std $strict -o "$work/make/example/$counter-$std" "$root/examples/counter/$counter.c" \
-            $(pc --cflags --libs mitsuami) || fail "$counter.c doesn't build as $std"
-    done
-done
-${CXX:-c++} -std=c++20 $strict -o "$work/make/example/counter-cpp" "$root/examples/counter/counter.cpp" \
-    $(pc --cflags --libs mitsuami++) || fail "counter.cpp doesn't build"
-${CXX:-c++} -std=c++20 $strict -fno-exceptions -DMIMI_HPP_NO_EXCEPTIONS -o "$work/make/example/counter-noexcept" \
-    "$root/examples/counter/counter.cpp" $(pc --cflags --libs mitsuami++) \
-    || fail "counter.cpp doesn't build without exceptions"
-echo "ok: the counters build"
 
-# The wrappers, run: tests/helpers.c, tests/cxx17.cpp, tests/requests.cpp, tests/callbacks.cpp
-# and (with extras) tests/extras_helpers.c and tests/extras.cpp make a window and exit on a
-# timer. On Linux, on a Broadway display (GTK's in-memory one) so nothing opens on the desktop;
-# on macOS, AppKit has no such display, so their windows show for a moment.
-${CC:-cc} -std=c99 $strict -o "$work/make/example/helpers" "$root/tests/helpers.c" $(pc --cflags --libs mitsuami) \
-    || fail "tests/helpers.c doesn't build"
-${CXX:-c++} -std=c++17 $strict -o "$work/make/example/cxx17" "$root/tests/cxx17.cpp" $(pc --cflags --libs mitsuami++) \
-    || fail "tests/cxx17.cpp doesn't build as C++17"
-${CXX:-c++} -std=c++20 $strict -o "$work/make/example/requests" "$root/tests/requests.cpp" \
-    $(pc --cflags --libs mitsuami++) || fail "tests/requests.cpp doesn't build"
-${CXX:-c++} -std=c++17 $strict -o "$work/make/example/callbacks" "$root/tests/callbacks.cpp" \
-    $(pc --cflags --libs mitsuami++) || fail "tests/callbacks.cpp doesn't build"
-wrapper_tests="helpers cxx17 requests callbacks"
-if [ $extras = 1 ]; then
-    ${CC:-cc} -std=c99 $strict -o "$work/make/example/extras_helpers" "$root/tests/extras_helpers.c" \
-        $(pc --cflags --libs mitsuami) || fail "tests/extras_helpers.c doesn't build"
-    ${CXX:-c++} -std=c++17 $strict -o "$work/make/example/extras" "$root/tests/extras.cpp" \
-        $(pc --cflags --libs mitsuami++) || fail "tests/extras.cpp doesn't build"
-    wrapper_tests="$wrapper_tests extras_helpers extras"
-fi
-if [ "$(uname -s)" = Linux ] && command -v gtk4-broadwayd >/dev/null; then
-    display=:$(( $$ % 1000 + 100 ))
-    gtk4-broadwayd "$display" >/dev/null 2>&1 &
-    broadway=$!
-    trap 'kill $broadway 2>/dev/null || true' EXIT
-    sleep 1
-    for test in $wrapper_tests; do
-        GDK_BACKEND=broadway BROADWAY_DISPLAY=$display LD_LIBRARY_PATH="$work/make/prefix/lib" \
-            timeout 60 "$work/make/example/$test" || fail "tests/$test failed"
+if [ $windows = 0 ]; then
+    echo "== make"
+    make -C "$root" STAGE="$work/make/stage" CARGO_DIR="$work/make/cargo" EXTRAS=$extras \
+        install PREFIX="$work/make/prefix"
+    check_install "$work/make/prefix"
+    mkdir -p "$work/make/example"
+    PKG_CONFIG_PATH="$work/make/prefix/lib/pkgconfig" \
+        make -C "$root/examples/make" -B hello
+    mv "$root/examples/make/hello" "$work/make/example/hello"
+    run "$work/make/example/hello" "$work/make/prefix/lib"
+
+    # The counter on the C API and with the helpers, as strict C99 and C11, and
+    # on mitsuami.hpp as C++20 (and without exceptions). Built and linked, not
+    # run: it opens a window.
+    pc() {
+        PKG_CONFIG_PATH="$work/make/prefix/lib/pkgconfig" pkg-config "$@"
+    }
+    for std in c99 c11; do
+        for counter in counter counter_helpers; do
+            ${CC:-cc} -std=$std $strict -o "$work/make/example/$counter-$std" "$root/examples/counter/$counter.c" \
+                $(pc --cflags --libs mitsuami) || fail "$counter.c doesn't build as $std"
+        done
     done
-    echo "ok: the wrappers run"
-elif [ "$(uname -s)" = Darwin ]; then
-    for test in $wrapper_tests; do
-        # macOS has no timeout(1): perl's alarm ends a test that hangs. The system perl is
-        # protected, so SIP drops DYLD_* from its environment: it sets the path itself.
-        perl -e '$ENV{DYLD_LIBRARY_PATH} = shift; alarm 60; exec @ARGV or die "$ARGV[0]: $!"' \
-            "$work/make/prefix/lib" "$work/make/example/$test" || fail "tests/$test failed"
-    done
-    echo "ok: the wrappers run"
-else
-    echo "skipped: running the wrappers (needs gtk4-broadwayd)"
+    ${CXX:-c++} -std=c++20 $strict -o "$work/make/example/counter-cpp" "$root/examples/counter/counter.cpp" \
+        $(pc --cflags --libs mitsuami++) || fail "counter.cpp doesn't build"
+    ${CXX:-c++} -std=c++20 $strict -fno-exceptions -DMIMI_HPP_NO_EXCEPTIONS -o "$work/make/example/counter-noexcept" \
+        "$root/examples/counter/counter.cpp" $(pc --cflags --libs mitsuami++) \
+        || fail "counter.cpp doesn't build without exceptions"
+    echo "ok: the counters build"
+
+    # The wrappers, run: tests/helpers.c, tests/cxx17.cpp, tests/requests.cpp, tests/callbacks.cpp
+    # and (with extras) tests/extras_helpers.c and tests/extras.cpp make a window and exit on a
+    # timer. On Linux, on a Broadway display (GTK's in-memory one) so nothing opens on the desktop;
+    # on macOS, AppKit has no such display, so their windows show for a moment.
+    ${CC:-cc} -std=c99 $strict -o "$work/make/example/helpers" "$root/tests/helpers.c" $(pc --cflags --libs mitsuami) \
+        || fail "tests/helpers.c doesn't build"
+    ${CXX:-c++} -std=c++17 $strict -o "$work/make/example/cxx17" "$root/tests/cxx17.cpp" $(pc --cflags --libs mitsuami++) \
+        || fail "tests/cxx17.cpp doesn't build as C++17"
+    ${CXX:-c++} -std=c++20 $strict -o "$work/make/example/requests" "$root/tests/requests.cpp" \
+        $(pc --cflags --libs mitsuami++) || fail "tests/requests.cpp doesn't build"
+    ${CXX:-c++} -std=c++17 $strict -o "$work/make/example/callbacks" "$root/tests/callbacks.cpp" \
+        $(pc --cflags --libs mitsuami++) || fail "tests/callbacks.cpp doesn't build"
+    wrapper_tests="helpers cxx17 requests callbacks"
+    if [ $extras = 1 ]; then
+        ${CC:-cc} -std=c99 $strict -o "$work/make/example/extras_helpers" "$root/tests/extras_helpers.c" \
+            $(pc --cflags --libs mitsuami) || fail "tests/extras_helpers.c doesn't build"
+        ${CXX:-c++} -std=c++17 $strict -o "$work/make/example/extras" "$root/tests/extras.cpp" \
+            $(pc --cflags --libs mitsuami++) || fail "tests/extras.cpp doesn't build"
+        wrapper_tests="$wrapper_tests extras_helpers extras"
+    fi
+    if [ "$(uname -s)" = Linux ] && command -v gtk4-broadwayd >/dev/null; then
+        display=:$(( $$ % 1000 + 100 ))
+        gtk4-broadwayd "$display" >/dev/null 2>&1 &
+        broadway=$!
+        trap 'kill $broadway 2>/dev/null || true' EXIT
+        sleep 1
+        for test in $wrapper_tests; do
+            GDK_BACKEND=broadway BROADWAY_DISPLAY=$display LD_LIBRARY_PATH="$work/make/prefix/lib" \
+                timeout 60 "$work/make/example/$test" || fail "tests/$test failed"
+        done
+        echo "ok: the wrappers run"
+    elif [ "$(uname -s)" = Darwin ]; then
+        for test in $wrapper_tests; do
+            # macOS has no timeout(1): perl's alarm ends a test that hangs. The system perl is
+            # protected, so SIP drops DYLD_* from its environment: it sets the path itself.
+            perl -e '$ENV{DYLD_LIBRARY_PATH} = shift; alarm 60; exec @ARGV or die "$ARGV[0]: $!"' \
+                "$work/make/prefix/lib" "$work/make/example/$test" || fail "tests/$test failed"
+        done
+        echo "ok: the wrappers run"
+    else
+        echo "skipped: running the wrappers (needs gtk4-broadwayd)"
+    fi
 fi
 
 echo "== cmake"
-cmake -S "$root" -B "$work/cmake/build" -DCMAKE_INSTALL_PREFIX="$work/cmake/prefix" \
+cmake $generator -S "$root" -B "$work/cmake/build" -DCMAKE_INSTALL_PREFIX="$work/cmake/prefix" \
     -DCMAKE_INSTALL_LIBDIR=lib "$cmake_extras"
+cmake --build "$work/cmake/build"
+# Again: a build with everything staged already has to work too.
 cmake --build "$work/cmake/build"
 cmake --install "$work/cmake/build"
 check_install "$work/cmake/prefix"
 
-cmake -S "$root/examples/cmake-find-package" -B "$work/cmake/find-package" \
+cmake $generator -S "$root/examples/cmake-find-package" -B "$work/cmake/find-package" \
     -DCMAKE_PREFIX_PATH="$work/cmake/prefix"
 cmake --build "$work/cmake/find-package"
 run "$work/cmake/find-package/hello"
 [ -x "$work/cmake/find-package/counter" ] || fail "find_package: no counter"
 
-cmake -S "$root/examples/cmake-subdirectory" -B "$work/cmake/subdirectory" "$cmake_extras"
+cmake $generator -S "$root/examples/cmake-subdirectory" -B "$work/cmake/subdirectory" "$cmake_extras"
 cmake --build "$work/cmake/subdirectory"
 run "$work/cmake/subdirectory/hello"
 
-cmake -S "$root/examples/cmake-fetchcontent" -B "$work/cmake/fetchcontent" \
+cmake $generator -S "$root/examples/cmake-fetchcontent" -B "$work/cmake/fetchcontent" \
     -DFETCHCONTENT_SOURCE_DIR_MITSUAMI="$root" "$cmake_extras"
 cmake --build "$work/cmake/fetchcontent"
 run "$work/cmake/fetchcontent/hello"
+
+if [ $windows = 1 ]; then
+    # What the make section builds with cc elsewhere, with MSVC against
+    # CMake's install: the counter on the C API and with the helpers, in
+    # MSVC's default C, C11 and C17 (it has no C99 mode), and on
+    # mitsuami.hpp as C++20 (and without exceptions), warnings as errors.
+    example=$work/msvc
+    rm -rf "$example"
+    mkdir -p "$example"
+    prefix=$(cygpath -m "$work/cmake/prefix")
+    # cl takes -flags as well as /flags, which Git Bash would read as paths.
+    msvc() {
+        name=$1
+        shift
+        (cd "$example" && cl -nologo -W4 -WX -utf-8 -I"$prefix/include" -Fe:"$name.exe" "$@" \
+            "$prefix/lib/mitsuami.lib" >"$name.log" 2>&1) || { cat "$example/$name.log"; fail "$name doesn't build"; }
+    }
+    cxx="-EHsc -permissive- -Zc:__cplusplus"
+    for std in default c11 c17; do
+        flag=$( [ $std = default ] || echo "-std:$std" )
+        for counter in counter counter_helpers; do
+            msvc "$counter-$std" $flag "$(cygpath -m "$root/examples/counter/$counter.c")"
+        done
+    done
+    msvc counter-cpp -std:c++20 $cxx "$(cygpath -m "$root/examples/counter/counter.cpp")"
+    msvc counter-noexcept -std:c++20 -EHs-c- -D_HAS_EXCEPTIONS=0 -DMIMI_HPP_NO_EXCEPTIONS -permissive- \
+        -Zc:__cplusplus "$(cygpath -m "$root/examples/counter/counter.cpp")"
+    echo "ok: the counters build"
+
+    # The wrappers, run. Windows has no display apart from the desktop's,
+    # so their windows show there, for the moment before their timer ends
+    # them.
+    msvc helpers -std:c11 "$(cygpath -m "$root/tests/helpers.c")"
+    msvc cxx17 -std:c++17 $cxx "$(cygpath -m "$root/tests/cxx17.cpp")"
+    msvc requests -std:c++20 $cxx "$(cygpath -m "$root/tests/requests.cpp")"
+    msvc callbacks -std:c++17 $cxx "$(cygpath -m "$root/tests/callbacks.cpp")"
+    wrapper_tests="helpers cxx17 requests callbacks"
+    if [ $extras = 1 ]; then
+        msvc extras_helpers -std:c11 "$(cygpath -m "$root/tests/extras_helpers.c")"
+        msvc extras -std:c++17 $cxx "$(cygpath -m "$root/tests/extras.cpp")"
+        wrapper_tests="$wrapper_tests extras_helpers extras"
+    fi
+    for test in $wrapper_tests; do
+        PATH="$work/cmake/prefix/bin:$PATH" timeout 60 "$example/$test" || fail "tests/$test failed"
+    done
+    echo "ok: the wrappers run"
+fi
 
 echo "== meson"
 meson setup --wipe "$work/meson/build" "$root" --prefix="$work/meson/prefix" --libdir=lib "$meson_extras" \
@@ -207,21 +293,37 @@ PKG_CONFIG_PATH="$work/meson/prefix/lib/pkgconfig" \
     meson setup --reconfigure "$work/meson/pkg-config" "$root/examples/meson" \
     || PKG_CONFIG_PATH="$work/meson/prefix/lib/pkgconfig" meson setup "$work/meson/pkg-config" "$root/examples/meson"
 meson compile -C "$work/meson/pkg-config"
-run "$work/meson/pkg-config/hello" "$work/meson/prefix/lib"
+run "$work/meson/pkg-config/hello" "$(runtime_dir "$work/meson/prefix")"
 
 # A copy of the example with this checkout as its subproject, and no
-# pkg-config file to find, so the fallback is what's tested.
+# pkg-config file to find, so the fallback is what's tested. On Windows
+# the checkout is linked in with a junction: Git Bash's ln -s copies it.
+link=$work/meson/subproject-src/example/subprojects/mitsuami
+if [ $windows = 1 ] && [ -e "$link" ]; then
+    # rmdir takes the junction away without going into it.
+    cmd //c rmdir "$(cygpath -w "$link")"
+fi
 rm -rf "$work/meson/subproject-src"
 mkdir -p "$work/meson/subproject-src/example/subprojects" "$work/meson/subproject-src/hello"
 cp "$root/examples/meson/meson.build" "$work/meson/subproject-src/example/"
 cp "$root/examples/hello/hello.c" "$work/meson/subproject-src/hello/"
 mkdir -p "$work/meson/subproject-src/counter"
 cp "$root/examples/counter/counter.cpp" "$work/meson/subproject-src/counter/"
-ln -s "$root" "$work/meson/subproject-src/example/subprojects/mitsuami"
+if [ $windows = 1 ]; then
+    cmd //c mklink //J "$(cygpath -w "$link")" "$(cygpath -w "$root")" >/dev/null
+else
+    ln -s "$root" "$link"
+fi
 rm -rf "$work/meson/subproject"
 PKG_CONFIG_PATH= meson setup "$work/meson/subproject" "$work/meson/subproject-src/example" \
     --force-fallback-for=mitsuami "-Dmitsuami:${meson_extras#-D}"
 meson compile -C "$work/meson/subproject"
-run "$work/meson/subproject/hello"
+# Elsewhere the program finds the library through its rpath; on Windows
+# the DLL stays in the subproject's build folder.
+if [ $windows = 1 ]; then
+    run "$work/meson/subproject/hello" "$work/meson/subproject/subprojects/mitsuami"
+else
+    run "$work/meson/subproject/hello"
+fi
 
 echo "all build systems ok"

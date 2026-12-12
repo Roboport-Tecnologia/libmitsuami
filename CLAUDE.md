@@ -38,7 +38,10 @@ regenerate their headers and registry. Nothing here defines ABI code.
 - `tests/build-systems.sh`: the packaging test. It also builds the
   counters and runs the wrappers' tests: on Linux on a private Broadway
   display (`gtk4-broadwayd`), so nothing opens on the desktop; on macOS on
-  the desktop, where their windows show for a moment.
+  the desktop, where their windows show for a moment. On Windows it needs
+  Git Bash with Visual Studio's environment (`vcvars64.bat`'s) and Meson
+  and pkgconf on `PATH`; it builds with MSVC, skips make, and runs the
+  wrappers' tests on the desktop too.
 
 ## Rules
 

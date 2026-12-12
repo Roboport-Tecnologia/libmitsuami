@@ -4,6 +4,12 @@
 # Cargo builds the library; this names it for C and installs it with its
 # headers, its registry and a pkg-config file. Needs GNU make.
 
+# Windows' make would name the library for Unix: CMake and Meson build it
+# there.
+ifeq ($(OS),Windows_NT)
+$(error On Windows, build libmitsuami with CMake or Meson)
+endif
+
 PREFIX ?= /usr/local
 LIBDIR ?= $(PREFIX)/lib
 INCLUDEDIR ?= $(PREFIX)/include

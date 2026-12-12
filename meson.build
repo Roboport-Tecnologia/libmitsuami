@@ -7,10 +7,6 @@ project('mitsuami', 'c',
   license: 'MIT OR Apache-2.0',
 )
 
-if host_machine.system() == 'windows'
-  error('Meson builds of libmitsuami are Linux, the BSDs and macOS only for now; use CMake on Windows')
-endif
-
 python = import('python').find_installation()
 stage = files('packaging/stage.py')
 cargo_dir = meson.current_build_dir() / 'cargo'
@@ -28,7 +24,13 @@ version = meson.project_version()
 # The C API's major: a breaking release is a new major, and adding functions
 # a new minor.
 soversion = version.split('.')[0]
-if host_machine.system() == 'darwin'
+if host_machine.system() == 'windows'
+  # The DLL keeps Cargo's name, which its import library records. Programs
+  # find it next to them or on PATH, so it's installed in bin.
+  lib_outputs = ['mitsuami.dll', 'mitsuami.lib']
+  lib_install = [get_option('bindir'), get_option('libdir')]
+  link_index = 1
+elif host_machine.system() == 'darwin'
   lib_outputs = ['libmitsuami.' + soversion + '.dylib', 'libmitsuami.dylib']
   # Meson would install the link as a copy, so it's made below.
   lib_install = [get_option('libdir'), false]

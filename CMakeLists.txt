@@ -13,7 +13,7 @@ set(MITSUAMI_CARGO_PROFILE "release" CACHE STRING "The Cargo profile to build th
 
 # PATH first, so rustup's cargo honours rust-toolchain.toml; rustup's
 # folders after it, for IDEs that start CMake without them on PATH.
-set(_cargo_paths "$ENV{HOME}/.cargo/bin")
+set(_cargo_paths "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin")
 if(DEFINED ENV{CARGO_HOME})
   list(PREPEND _cargo_paths "$ENV{CARGO_HOME}/bin")
 endif()

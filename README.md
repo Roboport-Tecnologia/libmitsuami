@@ -14,18 +14,18 @@ is in `mitsuami-ffi`'s README (`crates/mitsuami-ffi/README.md` in
 mitsuami), and its design in `DESIGN.md` beside it.
 
 Building needs Rust (the version in `rust-toolchain.toml`) and a C
-compiler. On Linux, the GTK 4 development files. With `kde`, Qt 6 and
-Kirigami's.
+compiler: on Windows, Visual Studio's (MSVC). On Linux, the GTK 4
+development files. With `kde`, Qt 6 and Kirigami's.
 
 ## What gets installed
 
 | | Linux and the BSDs | macOS | Windows |
 |---|---|---|---|
-| Library | `libmitsuami.so.<version>`, with `libmitsuami.so.<major>` and `libmitsuami.so` links | `libmitsuami.<major>.dylib` (install name `@rpath/libmitsuami.<major>.dylib`), with a `libmitsuami.dylib` link | `mitsuami.dll` and `mitsuami.lib` |
+| Library | `libmitsuami.so.<version>`, with `libmitsuami.so.<major>` and `libmitsuami.so` links | `libmitsuami.<major>.dylib` (install name `@rpath/libmitsuami.<major>.dylib`), with a `libmitsuami.dylib` link | `bin/mitsuami.dll`, and its import library `lib/mitsuami.lib` |
 | Headers | `include/mitsuami/mitsuami.h`, `mitsuami_helpers.h`, `mitsuami.hpp` (the `mitsuami++` component), a `mitsuami_rop_<name>.h` per extension (every platform's), and `mitsuami_rop_extras.h` unless extras is off | same | same |
 | Registry | `share/mitsuami/registry/`: `mimi.xml` and a fragment per extension, for generating bindings | same | same |
 | CMake | `lib/cmake/mitsuami/` | same | same |
-| pkg-config | `lib/pkgconfig/mitsuami.pc` and `mitsuami++.pc` | same | (none) |
+| pkg-config | `lib/pkgconfig/mitsuami.pc` and `mitsuami++.pc` | same | same |
 
 libmitsuami's version is the C API's (`MIMI_CURRENT_API_VERSION`), and
 the soname is its major: 1.x is `.so.1`. Breaking the API is a new major
@@ -39,9 +39,10 @@ need no platform headers. Which extensions a library holds is asked at
 run time, with `mimiEnumerateInstanceExtensionProperties`, and an
 extension is enabled by name when the instance is made.
 
-On Windows only CMake is supported so far, and it hasn't been tried there
-yet. The DLL is built as `mitsuami.dll`. Don't rename it: its import
-library records that name.
+On Windows, CMake and Meson build it with MSVC; the Makefile is for
+Unix. The DLL goes in `bin`, as a program finds it next to itself or on
+`PATH`. It's built as `mitsuami.dll`. Don't rename it: its import library
+records that name.
 
 Define `MIMI_STATIC` before including the header when linking
 statically on Windows. Without it, `MIMI_API` is `dllimport`.
@@ -238,7 +239,8 @@ As a subproject, put a checkout in `subprojects/mitsuami` and ask for
 `dependency('mitsuami')`. The subproject registers itself with
 `meson.override_dependency`. The registry's folder is the dependency's
 `registrydir` variable, as it is `mitsuami.pc`'s. Options are `extras` (default `true`),
-`kde` and `cargo_profile`. Linux, the BSDs and macOS only for now.
+`kde` and `cargo_profile`. On Windows, a program built with the subproject finds
+the DLL in the subproject's build folder only with that folder on `PATH`.
 
 ### make and pkg-config
 
@@ -263,8 +265,13 @@ make and Meson through pkg-config, CMake through `find_package`,
 the counters as strict C99 and C11 and as C++20, and runs
 the wrappers' tests (each makes a window and checks what the wrappers
 did): on Linux on a Broadway display, GTK's in-memory one, where
-`gtk4-broadwayd` is installed, and on macOS on the desktop, where their
-windows show for a moment. It also
+`gtk4-broadwayd` is installed, and on macOS and Windows on the desktop,
+where their windows show for a moment.
+
+On Windows it runs in Git Bash with Visual Studio's environment (a
+developer prompt's, or `vcvars64.bat`'s) and Meson and pkgconf on `PATH`
+(`pip install meson pkgconf`). It skips make and builds the counters and
+the wrappers' tests with MSVC (its default C, C11 and C17, and C++20). It also
 checks the soname, the links, the headers, the registry, the extensions
 the library lists, and that every version matches `Cargo.toml`, the API
 version the library reports included.
