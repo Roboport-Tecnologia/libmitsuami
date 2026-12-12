@@ -10,4 +10,4 @@ publish = false
 
 # Caret versions: a library, which other crates' build scripts depend on.
 [dependencies]
-roxmltree = "0.21.3"
+roxmltree = "0.21.2"
