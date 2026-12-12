@@ -19,7 +19,7 @@ Kirigami's.
 | | Linux and the BSDs | macOS | Windows |
 |---|---|---|---|
 | Library | `libmitsuami.so.<version>`, with `libmitsuami.so.<major>` and `libmitsuami.so` links | `libmitsuami.<major>.dylib` (install name `@rpath/libmitsuami.<major>.dylib`), with a `libmitsuami.dylib` link | `mitsuami.dll` and `mitsuami.lib` |
-| Headers | `include/mitsuami/mitsuami.h`, a `mitsuami_rop_<name>.h` per extension (every platform's), and `mitsuami_rop_extras.h` with extras | same | same |
+| Headers | `include/mitsuami/mitsuami.h`, `mitsuami_helpers.h`, a `mitsuami_rop_<name>.h` per extension (every platform's), and `mitsuami_rop_extras.h` with extras | same | same |
 | Registry | `share/mitsuami/registry/`: `mimi.xml` and a fragment per extension, for generating bindings | same | same |
 | CMake | `lib/cmake/mitsuami/` | same | same |
 | pkg-config | `lib/pkgconfig/mitsuami.pc` | same | (none) |
@@ -49,6 +49,44 @@ The headers are generated from the Rust source by mitsuami-ffi-gen, never
 written by hand. `examples/hello/hello.c` is the smallest program: it
 prints the library's API version and its extensions. Each folder in
 `examples/` builds it one way.
+
+### The helpers
+
+`mitsuami/mitsuami_helpers.h` is C over the API, generated here from the
+registry when the library is built (`gen/helpers.rs`). It keeps no
+state, so its helpers mix with the `mimi*` calls one line at a time:
+
+```c
+MimiNode window = mimiWindow(app->instance, "Counter", .size = {320, 0},
+                             .sizing = MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT);
+MimiNode column = mimiColumn(window, .gap = mimiLengthSpacing(MIMI_SPACING_MD),
+                             .padding = mimiEdgesAll(mimiLengthSpacing(MIMI_SPACING_LG)));
+app->label = mimiText(column, "Not clicked yet");
+mimiButton(column, "Click me", app);
+```
+
+- A constructor per kind of node (`mimiButton`, `mimiWindow`,
+  `mimiScrollView`…), and `mimiColumn` and `mimiRow`. It takes the parent
+  (a window, the instance), then its create info's fields and its
+  layout's, in order or by name, and gives the node or
+  `MIMI_NULL_HANDLE`: the debug messenger says why. Every layout field
+  that isn't zero is set; change a layout later with `mimiSetLayout`.
+- A setter per property, taking its type: `mimiSetLabel(button, "Save")`,
+  `mimiSetButtonRole(button, MIMI_BUTTON_ROLE_CANCEL)`, and
+  `mimiSetTextf(label, MIMI_TEXT_PROPERTY_TEXT, "Clicked %u times", n)`.
+  Where two families name a property alike, the text one keeps the name
+  and the other takes its family's: `mimiSetValue`, `mimiSetValueNumber`.
+- A cast per event: `mimiEventAsClicked(event)` is the event as a
+  `const MimiEventDataClicked *`, or `NULL` when it's another.
+- The two-call functions in one: `mimiGetLanguageAlloc(instance)` gives a
+  string, `mimiEnumerateChildrenAlloc(node, &count)` an array, for the app
+  to `free`.
+- Menu items: `MIMI_MENU_ITEM(1, "Open", .shortcut = ...)`,
+  `MIMI_MENU_SEPARATOR`, `MIMI_MENU_SUBMENU("Recent")` and
+  `MIMI_MENU_SUBMENU_END`.
+
+It's C99 (compound literals, which C++ doesn't have). `examples/counter/`
+has the counter on the API alone and with the helpers.
 
 ### CMake
 
@@ -109,7 +147,8 @@ tests/build-systems.sh            # and again with --extras
 It builds and installs the library with make, CMake and Meson into a
 scratch folder. Then it builds `hello` all six ways and runs each one:
 make and Meson through pkg-config, CMake through `find_package`,
-`add_subdirectory` and FetchContent, and Meson as a subproject. It also
+`add_subdirectory` and FetchContent, and Meson as a subproject. It builds
+the counters as strict C99 and C11. It also
 checks the soname, the links, the headers, the registry, the extensions
 the library lists, and that every version matches `Cargo.toml`, the API
 version the library reports included.

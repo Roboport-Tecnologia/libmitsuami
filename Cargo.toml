@@ -33,6 +33,10 @@ mitsuami-ffi = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch
 mitsuami-ffi-platform = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch = "c-api" }
 mitsuami-extras-ffi = { git = "https://github.com/Roboport-Tecnologia/mitsuami-extras", branch = "c-header", optional = true }
 
+# Reads the registry the wrappers are generated from.
+[build-dependencies]
+roxmltree = "=0.21.3"
+
 # extras asks for mitsuami from crates.io: this holds it on c-api's.
 [patch.crates-io]
 mitsuami = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch = "c-api" }

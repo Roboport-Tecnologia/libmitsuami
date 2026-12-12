@@ -2,7 +2,8 @@
 # Builds libmitsuami with each build system, installs it into a scratch
 # prefix, and builds and runs examples/hello against it every way an app
 # can use it: CMake (find_package, add_subdirectory, FetchContent), Meson
-# (pkg-config, subproject) and make (pkg-config).
+# (pkg-config, subproject) and make (pkg-config). Builds the counter in
+# examples/counter each way it's written too.
 #
 #   tests/build-systems.sh [--extras] [scratch folder]
 #
@@ -73,7 +74,7 @@ check_install() {
     fi
     include=$prefix/include/mitsuami
     registry=$prefix/share/mitsuami/registry
-    for f in "$include/mitsuami.h" "$include/mitsuami_rop_wayland_surface.h" "$include/mitsuami_rop_win32_surface.h" \
+    for f in "$include/mitsuami.h" "$include/mitsuami_helpers.h" "$include/mitsuami_rop_wayland_surface.h" "$include/mitsuami_rop_win32_surface.h" \
         "$registry/mimi.xml" "$registry/mimi_rop_wayland_surface.xml"; do
         [ -f "$f" ] || fail "$prefix: no $f"
     done
@@ -103,6 +104,18 @@ PKG_CONFIG_PATH="$work/make/prefix/lib/pkgconfig" \
     make -C "$root/examples/make" -B hello
 mv "$root/examples/make/hello" "$work/make/example/hello"
 run "$work/make/example/hello" "$work/make/prefix/lib"
+
+# The counter on the C API and with the helpers, as strict C99 and C11.
+# Built and linked, not run: it opens a window.
+for std in c99 c11; do
+    for counter in counter counter_helpers; do
+        ${CC:-cc} -std=$std -Wall -Wextra -pedantic -Werror -o "$work/make/example/$counter-$std" \
+            "$root/examples/counter/$counter.c" \
+            $(PKG_CONFIG_PATH="$work/make/prefix/lib/pkgconfig" pkg-config --cflags --libs mitsuami) \
+            || fail "$counter.c doesn't build as $std"
+    done
+done
+echo "ok: the counters build"
 
 echo "== cmake"
 cmake -S "$root" -B "$work/cmake/build" -DCMAKE_INSTALL_PREFIX="$work/cmake/prefix" \

@@ -18,11 +18,19 @@ regenerate their headers and registry. Nothing here defines ABI code.
   `target[/<triple>]/<profile>/include/mitsuami/` and registry
   (`DEP_*_REGISTRY`) into `.../share/mitsuami/registry/`. The packagings
   copy those folders whole: which files there are depends on the features.
+- `gen/`: the wrappers' generators, which `build.rs` runs on the
+  registry it copied (mitsuami-ffi's `DESIGN.md` §12b): `registry.rs` reads
+  it, `helpers.rs` writes `mitsuami_helpers.h`. They read the registry as
+  any binding would; a fact it lacks is added in mitsuami-ffi-gen, not
+  guessed here (the naming fallbacks in `helpers.rs` are until it has
+  them).
 - `CMakeLists.txt` and `cmake/`, `meson.build` with `meson_options.txt` and
   `include/meson.build`, `Makefile`, `mitsuami.pc.in`: the three
   packagings. Each runs Cargo, then renames the library and adds the links.
   Meson does this through `packaging/stage.py`.
-- `examples/`: one hello program, and a folder per way of building it.
+- `examples/`: one hello program, and a folder per way of building it;
+  `examples/counter/`, the counter written each way (on the API, with the
+  helpers).
 - `tests/build-systems.sh`: the packaging test.
 
 ## Rules
