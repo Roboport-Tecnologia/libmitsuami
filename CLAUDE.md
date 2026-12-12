@@ -32,9 +32,13 @@ there and regenerate their headers. Nothing here defines ABI code.
   `meson.build` repeats it and the test checks they match. The soname
   (`0`) is separate and changes only with the ABI.
 - Dependencies are exact: this library ships as a binary. The FFI crates
-  are path dependencies on the sibling checkouts (`../mitsuami`, branch
-  `c-api`; `../mitsuami-extras`, branch `c-header`) until those branches
-  are pushed, then git branches, then tags.
+  come from git branches (mitsuami `c-api`, mitsuami-extras `c-header`),
+  pinned by `Cargo.lock`, until they're released, then tags. After pushing
+  to either branch, `cargo update -p mitsuami-ffi -p mitsuami-extras-ffi`
+  moves the lock. `c-header` takes mitsuami-ffi from `c-api` too: Cargo
+  can't patch a git URL to another ref of the same URL, so the two must
+  agree at the source. `[patch.crates-io]` holds extras' `mitsuami` on
+  `c-api`'s; `cargo tree -i mitsuami --features extras` must show one.
 - After touching the packaging, run `tests/build-systems.sh` and
   `tests/build-systems.sh --extras`.
 - Commits: imperative, plain subjects. Tags are signed.
