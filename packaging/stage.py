@@ -2,13 +2,15 @@
 """Builds libmitsuami with Cargo and stages it as C build systems expect it.
 
     stage.py lib OUT [--features F] [--profile P] [--target-dir D]
-        The library, named for its ABI (the major version): on Linux and
+        The library, named for its API (the major version): on Linux and
         the BSDs libmitsuami.so.<version> with the libmitsuami.so.<major>
         and libmitsuami.so links, on macOS libmitsuami.<major>.dylib with
         a libmitsuami.dylib link, and on Windows mitsuami.dll with its
         import library mitsuami.lib.
-    stage.py headers OUT [--extras] [--profile P] [--target-dir D]
-        mitsuami.h, and mitsuami_extras.h with --extras.
+    stage.py files FOLDER OUT [--profile P] [--target-dir D]
+        The files the build script put in FOLDER of the profile's folder
+        (include/mitsuami, share/mitsuami/registry), and nothing else: which
+        there are depends on the features.
 
 Meson runs it; the Makefile and CMake do the same steps themselves.
 Cargo's target folder is passed as CARGO_TARGET_DIR, not --target-dir:
@@ -31,8 +33,7 @@ def version():
 
 
 def soversion():
-    # The ABI's version: every 0.x is 0, and from 1.0 on a breaking release
-    # is a new major.
+    # The C API's major: a breaking release is a new major.
     return version().split(".")[0]
 
 
@@ -80,30 +81,36 @@ def lib(args):
         link("libmitsuami.so", f"libmitsuami.so.{soversion()}", out)
 
 
-def headers(args):
-    src = profile_dir(args) / "include" / "mitsuami"
+def files(args):
+    src = profile_dir(args) / args.folder
+    if not src.is_dir():
+        sys.exit(f"{src} is missing: build the library first")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    names = ["mitsuami.h"] + (["mitsuami_extras.h"] if args.extras else [])
-    for name in names:
-        if not (src / name).exists():
-            sys.exit(f"{src / name} is missing: build the library first")
+    names = {f.name for f in src.iterdir()}
+    for f in out.iterdir():
+        if f.name not in names:
+            f.unlink()
+    for name in sorted(names):
         copy(src / name, out / name)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("what", choices=["lib", "headers", "version"])
-    parser.add_argument("out", nargs="?")
+    parser.add_argument("what", choices=["lib", "files", "version"])
+    parser.add_argument("args", nargs="*")
     parser.add_argument("--features", default="")
-    parser.add_argument("--extras", action="store_true")
     parser.add_argument("--profile", default="release")
     parser.add_argument("--target-dir", default=str(ROOT / "target"))
     args = parser.parse_args()
     if args.what == "version":
         print(version())
+    elif args.what == "lib":
+        (args.out,) = args.args
+        lib(args)
     else:
-        {"lib": lib, "headers": headers}[args.what](args)
+        args.folder, args.out = args.args
+        files(args)
 
 
 main()

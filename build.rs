@@ -6,9 +6,11 @@
 //! never load the new one.
 //!
 //! Also copies the headers next to the library, into
-//! `target/<profile>/include/mitsuami/`, so every build system finds the
-//! library and its headers in one place. They come from the FFI crates'
-//! `links` metadata, so they're always the ones the library was built from.
+//! `target/<profile>/include/mitsuami/`, and the registry (`mimi.xml` and
+//! the extensions' fragments) into `target/<profile>/share/mitsuami/registry/`,
+//! so every build system finds the library and its files in one place.
+//! They come from the FFI crates' `links` metadata, so they're always the
+//! ones the library was built from.
 
 use std::env;
 use std::fs;
@@ -33,34 +35,86 @@ fn main() {
         _ => {}
     }
 
-    let dest = profile_dir().join("include").join("mitsuami");
-    fs::create_dir_all(&dest).expect("create the include folder");
-
-    let core = env::var("DEP_MITSUAMI_INCLUDE")
-        .expect("mitsuami-ffi publishes its include folder (links = \"mitsuami\")");
-    copy_header(Path::new(&core), &dest, "mitsuami.h");
-
-    let extras_header = dest.join("mitsuami_extras.h");
+    // The headers and registries of the crates this library is made of:
+    // the core's, the platform extensions' and, with the feature, extras'.
+    // Every platform's headers are there, as Vulkan's are: they need no
+    // platform headers, and which extensions a library has is asked at run
+    // time (`mimiEnumerateInstanceExtensionProperties`).
+    let mut crates = vec![
+        ("mitsuami-ffi", "MITSUAMI"),
+        ("mitsuami-ffi-platform", "MITSUAMI_PLATFORM"),
+    ];
     if env::var_os("CARGO_FEATURE_EXTRAS").is_some() {
-        let extras = env::var("DEP_MITSUAMI_EXTRAS_INCLUDE").expect(
-            "mitsuami-extras-ffi publishes its include folder (links = \"mitsuami-extras\")",
-        );
-        copy_header(Path::new(&extras), &dest, "mitsuami_extras.h");
-    } else {
-        // Left over from an extras build: the header is there only with the
-        // feature. Each feature set's run is cached, so after an extras
-        // build this one wouldn't run again to remove it: watching the
-        // folder makes it.
-        let _ = fs::remove_file(&extras_header);
-        println!("cargo:rerun-if-changed={}", dest.display());
+        crates.push(("mitsuami-extras-ffi", "MITSUAMI_EXTRAS"));
     }
+    let profile = profile_dir();
+    let include = profile.join("include").join("mitsuami");
+    let registry = profile.join("share").join("mitsuami").join("registry");
+    let mut headers = Vec::new();
+    let mut fragments = Vec::new();
+    for (krate, key) in crates {
+        let dir = |what: &str| {
+            let var = format!("DEP_{key}_{what}");
+            println!("cargo:rerun-if-env-changed={var}");
+            PathBuf::from(
+                env::var(&var).unwrap_or_else(|_| panic!("{krate} publishes {var} (links)")),
+            )
+        };
+        headers.extend(files(&dir("INCLUDE").join("mitsuami"), "h"));
+        fragments.extend(files(&dir("REGISTRY"), "xml"));
+    }
+    copy_all(&headers, &include);
+    copy_all(&fragments, &registry);
 
     println!("cargo:rerun-if-changed=build.rs");
     // A run is cached by build folder, which `build.build-dir` can share
     // between target folders: a new one needs its own copies.
     println!("cargo:rerun-if-env-changed=CARGO_TARGET_DIR");
-    println!("cargo:rerun-if-env-changed=DEP_MITSUAMI_INCLUDE");
-    println!("cargo:rerun-if-env-changed=DEP_MITSUAMI_EXTRAS_INCLUDE");
+}
+
+/// The files in `dir` with the extension `ext`, sorted.
+fn files(dir: &Path, ext: &str) -> Vec<PathBuf> {
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let mut files: Vec<PathBuf> = fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("read {}: {e}", dir.display()))
+        .map(|entry| entry.expect("a folder entry").path())
+        .filter(|path| path.extension().is_some_and(|e| e == ext))
+        .collect();
+    files.sort();
+    files
+}
+
+/// Makes `dest` hold copies of `files` and nothing else: a file left from
+/// another feature set (extras' header after an extras build) goes. The
+/// folder is watched, so a copy that's removed, edited or left over is put
+/// right on the next build.
+fn copy_all(files: &[PathBuf], dest: &Path) {
+    fs::create_dir_all(dest).unwrap_or_else(|e| panic!("create {}: {e}", dest.display()));
+    let mut changed = false;
+    for src in files {
+        changed |= copy(src, &dest.join(src.file_name().expect("a file name")));
+    }
+    for entry in fs::read_dir(dest).unwrap_or_else(|e| panic!("read {}: {e}", dest.display())) {
+        let path = entry.expect("a folder entry").path();
+        if !files.iter().any(|src| src.file_name() == path.file_name()) {
+            fs::remove_file(&path).unwrap_or_else(|e| panic!("remove {}: {e}", path.display()));
+            changed = true;
+        }
+    }
+    // Adding or removing a file dates the folder now, which would run this
+    // once more: it takes its newest file's date instead.
+    if changed {
+        let newest = files
+            .iter()
+            .filter_map(|f| fs::metadata(f).and_then(|m| m.modified()).ok())
+            .max();
+        if let Some(newest) = newest {
+            fs::File::open(dest)
+                .and_then(|f| f.set_modified(newest))
+                .unwrap_or_else(|e| panic!("date {}: {e}", dest.display()));
+        }
+    }
+    println!("cargo:rerun-if-changed={}", dest.display());
 }
 
 /// `target/<profile>` (or `target/<triple>/<profile>`), where Cargo puts the
@@ -119,25 +173,22 @@ fn target_dir() -> PathBuf {
     PathBuf::from(json[start..end].replace("\\\\", "\\"))
 }
 
-fn copy_header(src_dir: &Path, dest: &Path, name: &str) {
-    let src = src_dir.join("mitsuami").join(name);
-    let to = dest.join(name);
-    println!("cargo:rerun-if-changed={}", src.display());
-    // Watched too, so a copy that's removed or edited is put back.
-    println!("cargo:rerun-if-changed={}", to.display());
-    let text = fs::read(&src).unwrap_or_else(|e| panic!("read {}: {e}", src.display()));
-    if fs::read(&to).ok().as_deref() == Some(text.as_slice()) {
-        return;
+/// Copies `src` to `to` unless it's there already, with the source's
+/// mtime: Cargo dates a run from its start, so a copy dated now would look
+/// changed and run the script once more. Says whether it copied.
+fn copy(src: &Path, to: &Path) -> bool {
+    let text = fs::read(src).unwrap_or_else(|e| panic!("read {}: {e}", src.display()));
+    if fs::read(to).ok().as_deref() == Some(text.as_slice()) {
+        return false;
     }
-    fs::write(&to, text).unwrap_or_else(|e| panic!("write {}: {e}", to.display()));
-    // With the source's mtime: Cargo dates this run from its start, so a
-    // copy dated now would look changed and run it once more.
-    let modified = fs::metadata(&src)
+    fs::write(to, text).unwrap_or_else(|e| panic!("write {}: {e}", to.display()));
+    let modified = fs::metadata(src)
         .and_then(|m| m.modified())
-        .expect("the header's mtime");
+        .expect("the source's mtime");
     fs::File::options()
         .write(true)
-        .open(&to)
+        .open(to)
         .and_then(|f| f.set_modified(modified))
         .unwrap_or_else(|e| panic!("date {}: {e}", to.display()));
+    true
 }

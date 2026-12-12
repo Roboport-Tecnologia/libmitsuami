@@ -24,7 +24,7 @@ rm -rf "$work/make/prefix" "$work/cmake/prefix" "$work/meson/prefix"
 cmake_extras=-DMITSUAMI_EXTRAS=$( [ $extras = 1 ] && echo ON || echo OFF )
 meson_extras=-Dextras=$( [ $extras = 1 ] && echo true || echo false )
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -n 1)
-# The soname's version is the major: the ABI's.
+# The soname's version is the major: the C API's.
 major=${version%%.*}
 minor=${version#*.}
 minor=${minor%%.*}
@@ -35,13 +35,21 @@ fail() {
 }
 
 # Runs a built hello with its prefix's lib folder on the loader's path, if
-# it has one (the CMake builds carry an rpath and don't need it).
+# it has one (the CMake builds carry an rpath and don't need it). It prints
+# the library's API version, whose major and minor are libmitsuami's, and
+# its extensions.
 run() {
     out=$(LD_LIBRARY_PATH="${2:-}" DYLD_LIBRARY_PATH="${2:-}" "$1") || fail "$1 didn't run"
-    case $out in
-        "mitsuami "*) echo "ok: $1: $out" ;;
+    case $(echo "$out" | head -n 1) in
+        "mitsuami $major.$minor."*) ;;
         *) fail "$1 printed: $out" ;;
     esac
+    if [ $extras = 1 ]; then
+        echo "$out" | grep -qx 'MIMI_ROP_extras [0-9]*' || fail "$1: no MIMI_ROP_extras in: $out"
+    else
+        ! echo "$out" | grep -q '^MIMI_ROP_extras' || fail "$1: MIMI_ROP_extras without extras"
+    fi
+    echo "ok: $1: $(echo "$out" | tr '\n' ' ')"
 }
 
 # What an install holds, whichever build system made it.
@@ -63,15 +71,24 @@ check_install() {
         soname=$(readelf -d "$lib/libmitsuami.so.$version" | sed -n 's/.*SONAME.*\[\(.*\)\]/\1/p')
         [ "$soname" = "libmitsuami.so.$major" ] || fail "$prefix: soname is $soname"
     fi
-    [ -f "$prefix/include/mitsuami/mitsuami.h" ] || fail "$prefix: no mitsuami.h"
+    include=$prefix/include/mitsuami
+    registry=$prefix/share/mitsuami/registry
+    for f in "$include/mitsuami.h" "$include/mitsuami_rop_wayland_surface.h" "$include/mitsuami_rop_win32_surface.h" \
+        "$registry/mimi.xml" "$registry/mimi_rop_wayland_surface.xml"; do
+        [ -f "$f" ] || fail "$prefix: no $f"
+    done
     if [ $extras = 1 ]; then
-        [ -f "$prefix/include/mitsuami/mitsuami_extras.h" ] || fail "$prefix: no mitsuami_extras.h"
+        [ -f "$include/mitsuami_rop_extras.h" ] || fail "$prefix: no mitsuami_rop_extras.h"
+        [ -f "$registry/mimi_rop_extras.xml" ] || fail "$prefix: no mimi_rop_extras.xml"
     else
-        [ ! -e "$prefix/include/mitsuami/mitsuami_extras.h" ] || fail "$prefix: mitsuami_extras.h without extras"
+        [ ! -e "$include/mitsuami_rop_extras.h" ] || fail "$prefix: mitsuami_rop_extras.h without extras"
+        [ ! -e "$registry/mimi_rop_extras.xml" ] || fail "$prefix: mimi_rop_extras.xml without extras"
     fi
     pc=$lib/pkgconfig/mitsuami.pc
     [ "$(PKG_CONFIG_PATH=$lib/pkgconfig pkg-config --modversion mitsuami)" = "$version" ] || fail "$pc: version"
-    echo "ok: $prefix holds the library, its headers and mitsuami.pc"
+    [ "$(PKG_CONFIG_PATH=$lib/pkgconfig pkg-config --variable=registrydir mitsuami)" -ef "$registry" ] \
+        || fail "$pc: registrydir"
+    echo "ok: $prefix holds the library, its headers, its registry and mitsuami.pc"
 }
 
 meson_version=$(sed -n "s/^  version: '\([^']*\)'.*/\1/p" "$root/meson.build")

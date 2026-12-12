@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(hello LANGUAGES C)
 
-find_package(mitsuami 0.1 REQUIRED)
+find_package(mitsuami 1.0 REQUIRED)
 
 add_executable(hello ../hello/hello.c)
 target_link_libraries(hello PRIVATE mitsuami::mitsuami)

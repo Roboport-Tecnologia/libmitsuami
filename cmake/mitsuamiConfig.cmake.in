@@ -2,6 +2,8 @@
 @PACKAGE_INIT@
 
 set(mitsuami_EXTRAS @MITSUAMI_EXTRAS@)
+# For bindings generated from mimi.xml and the extensions' fragments.
+set(MITSUAMI_REGISTRY_DIR "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_DATADIR@/mitsuami/registry")
 
 if(NOT TARGET mitsuami::mitsuami)
   add_library(mitsuami::mitsuami SHARED IMPORTED)

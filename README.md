@@ -1,12 +1,14 @@
 # libmitsuami
 
-mitsuami's C ABI as one shared library, packaged for CMake, Meson,
-pkg-config and plain make. The functions come from mitsuami's
-`mitsuami-ffi` crate, and with the `extras` feature from
-`mitsuami-extras-ffi` too. This repository only builds them into
-`libmitsuami` and installs it. How to use the functions, with an
-example, is in `mitsuami-ffi`'s README (`crates/mitsuami-ffi/README.md`
-in mitsuami).
+mitsuami's C API (`mimi*`) as one shared library, packaged for CMake,
+Meson, pkg-config and plain make. The library is the core (mitsuami's
+`mitsuami-ffi`), this platform's extensions (`mitsuami-ffi-platform`:
+`MIMI_ROP_gtk_native` or `MIMI_ROP_qt_native`, `MIMI_ROP_appkit_native`,
+`MIMI_ROP_winui_native` and the GPU surfaces' handles) and, with the
+`extras` feature, `MIMI_ROP_extras` from `mitsuami-extras-ffi`. How to
+use the API, with an example, is in `mitsuami-ffi`'s README
+(`crates/mitsuami-ffi/README.md` in mitsuami), and its design in
+`DESIGN.md` beside it.
 
 Building needs Rust (the version in `rust-toolchain.toml`) and a C
 compiler. On Linux, the GTK 4 development files. With `kde`, Qt 6 and
@@ -17,28 +19,35 @@ Kirigami's.
 | | Linux and the BSDs | macOS | Windows |
 |---|---|---|---|
 | Library | `libmitsuami.so.<version>`, with `libmitsuami.so.<major>` and `libmitsuami.so` links | `libmitsuami.<major>.dylib` (install name `@rpath/libmitsuami.<major>.dylib`), with a `libmitsuami.dylib` link | `mitsuami.dll` and `mitsuami.lib` |
-| Headers | `include/mitsuami/mitsuami.h`, and `mitsuami_extras.h` with extras | same | same |
+| Headers | `include/mitsuami/mitsuami.h`, a `mitsuami_rop_<name>.h` per extension (every platform's), and `mitsuami_rop_extras.h` with extras | same | same |
+| Registry | `share/mitsuami/registry/`: `mimi.xml` and a fragment per extension, for generating bindings | same | same |
 | CMake | `lib/cmake/mitsuami/` | same | same |
 | pkg-config | `lib/pkgconfig/mitsuami.pc` | same | (none) |
 
-The soname is the major version, which is the ABI's. Every 0.x release
-is `.so.0`, and its ABI may still change between them. From 1.0 on, an
-ABI break is a new major (`.so.1`, `.so.2`), so an app keeps loading
-the ABI it was built against, and new functions come with a new minor.
-On macOS the library's compatibility version is `<major>.<minor>.0`, so
-an app won't load a release older than the one it was built against.
+libmitsuami's version is the C API's (`MIMI_CURRENT_API_VERSION`), and
+the soname is its major: 1.x is `.so.1`. Breaking the API is a new major
+(`.so.2`), so an app keeps loading the API it was built against, and
+new functions come with a new minor. On macOS the library's
+compatibility version is `<major>.<minor>.0`, so an app won't load a
+release older than the one it was built against.
+
+Every platform's extension headers are installed, as Vulkan's are: they
+need no platform headers. Which extensions a library holds is asked at
+run time, with `mimiEnumerateInstanceExtensionProperties`, and an
+extension is enabled by name when the instance is made.
 
 On Windows only CMake is supported so far, and it hasn't been tried there
 yet. The DLL is built as `mitsuami.dll`. Don't rename it: its import
 library records that name.
 
-Define `MITSUAMI_STATIC` before including the header when linking
-statically on Windows. Without it, `MITSUAMI_API` is `dllimport`.
+Define `MIMI_STATIC` before including the header when linking
+statically on Windows. Without it, `MIMI_API` is `dllimport`.
 
 ## Using it
 
-The header is generated from the Rust source by cbindgen, never written by
-hand. `examples/hello/hello.c` is the smallest program, and each folder in
+The headers are generated from the Rust source by mitsuami-ffi-gen, never
+written by hand. `examples/hello/hello.c` is the smallest program: it
+prints the library's API version and its extensions. Each folder in
 `examples/` builds it one way.
 
 ### CMake
@@ -60,12 +69,12 @@ cmake --install build --prefix /usr/local
 ```
 
 ```cmake
-find_package(mitsuami 0.1 REQUIRED)
+find_package(mitsuami 1.0 REQUIRED)
 target_link_libraries(app PRIVATE mitsuami::mitsuami)
 ```
 
 Options are `MITSUAMI_EXTRAS`, `MITSUAMI_KDE` and `MITSUAMI_CARGO_PROFILE`
-(default `release`). In-tree builds get an rpath to the staged library, so
+(default `release`). `MITSUAMI_REGISTRY_DIR` is the registry's folder. In-tree builds get an rpath to the staged library, so
 the app runs from its build folder.
 
 ### Meson
@@ -77,7 +86,8 @@ meson install -C build
 
 As a subproject, put a checkout in `subprojects/mitsuami` and ask for
 `dependency('mitsuami')`. The subproject registers itself with
-`meson.override_dependency`. Options are `extras`, `kde` and
+`meson.override_dependency`. The registry's folder is the dependency's
+`registrydir` variable, as it is `mitsuami.pc`'s. Options are `extras`, `kde` and
 `cargo_profile`. Linux, the BSDs and macOS only for now.
 
 ### make and pkg-config
@@ -100,8 +110,9 @@ It builds and installs the library with make, CMake and Meson into a
 scratch folder. Then it builds `hello` all six ways and runs each one:
 make and Meson through pkg-config, CMake through `find_package`,
 `add_subdirectory` and FetchContent, and Meson as a subproject. It also
-checks the soname, the links, the headers and that every version matches
-`Cargo.toml`.
+checks the soname, the links, the headers, the registry, the extensions
+the library lists, and that every version matches `Cargo.toml`, the API
+version the library reports included.
 
 ## License
 

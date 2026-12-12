@@ -2,18 +2,18 @@
 #   make [EXTRAS=1] [KDE=1]
 #   make install [PREFIX=/usr/local] [DESTDIR=...]
 # Cargo builds the library; this names it for C and installs it with its
-# headers and a pkg-config file. Needs GNU make.
+# headers, its registry and a pkg-config file. Needs GNU make.
 
 PREFIX ?= /usr/local
 LIBDIR ?= $(PREFIX)/lib
 INCLUDEDIR ?= $(PREFIX)/include
+DATADIR ?= $(PREFIX)/share
 CARGO ?= cargo
 PROFILE ?= release
 INSTALL ?= install
 
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
-# The ABI's version, the major: every 0.x is 0, and from 1.0 on a breaking
-# release is a new major.
+# The C API's major: a breaking release is a new major.
 SOVERSION := $(firstword $(subst ., ,$(VERSION)))
 
 FEATURES :=
@@ -47,8 +47,6 @@ LINK_NAMES := $(foreach l,$(LINKS),$(firstword $(subst :, ,$(l))))
 # $(call make_links,<folder>)
 make_links = $(foreach l,$(LINKS),ln -sf $(lastword $(subst :, ,$(l))) $(1)/$(firstword $(subst :, ,$(l)));)
 
-HEADERS := mitsuami.h $(if $(filter 1,$(EXTRAS)),mitsuami_extras.h)
-
 .PHONY: all cargo install uninstall clean FORCE
 
 all: cargo $(STAGE)/mitsuami.pc
@@ -57,29 +55,32 @@ all: cargo $(STAGE)/mitsuami.pc
 cargo:
 	CARGO_TARGET_DIR=$(CARGO_DIR) $(CARGO) build --profile $(PROFILE) \
 		--features "$(subst $(space),$(comma),$(strip $(FEATURES)))"
-	@mkdir -p $(STAGE)/lib $(STAGE)/include/mitsuami
+	@mkdir -p $(STAGE)/lib $(STAGE)/include $(STAGE)/share/mitsuami
 	cp -p $(BUILT)/$(CARGO_LIB) $(STAGE)/lib/$(LIB)
 	$(call make_links,$(STAGE)/lib)
-	rm -f $(STAGE)/include/mitsuami/*.h
-	cp -p $(addprefix $(BUILT)/include/mitsuami/,$(HEADERS)) $(STAGE)/include/mitsuami/
+	rm -rf $(STAGE)/include/mitsuami $(STAGE)/share/mitsuami/registry
+	cp -pR $(BUILT)/include/mitsuami $(STAGE)/include/
+	cp -pR $(BUILT)/share/mitsuami/registry $(STAGE)/share/mitsuami/
 
 # Written every time, so it has the PREFIX this run was given.
 $(STAGE)/mitsuami.pc: mitsuami.pc.in FORCE
 	@mkdir -p $(STAGE)
 	sed -e 's|@prefix@|$(PREFIX)|' -e 's|@libdir@|$(LIBDIR)|' \
-	    -e 's|@includedir@|$(INCLUDEDIR)|' -e 's|@version@|$(VERSION)|' $< > $@
+	    -e 's|@includedir@|$(INCLUDEDIR)|' -e 's|@datadir@|$(DATADIR)|' \
+	    -e 's|@version@|$(VERSION)|' $< > $@
 
 install: all
-	$(INSTALL) -d $(DESTDIR)$(LIBDIR)/pkgconfig $(DESTDIR)$(INCLUDEDIR)/mitsuami
+	$(INSTALL) -d $(DESTDIR)$(LIBDIR)/pkgconfig $(DESTDIR)$(INCLUDEDIR)/mitsuami \
+		$(DESTDIR)$(DATADIR)/mitsuami/registry
 	$(INSTALL) -m 755 $(STAGE)/lib/$(LIB) $(DESTDIR)$(LIBDIR)/$(LIB)
 	$(call make_links,$(DESTDIR)$(LIBDIR))
-	$(INSTALL) -m 644 $(addprefix $(STAGE)/include/mitsuami/,$(HEADERS)) $(DESTDIR)$(INCLUDEDIR)/mitsuami/
+	$(INSTALL) -m 644 $(STAGE)/include/mitsuami/* $(DESTDIR)$(INCLUDEDIR)/mitsuami/
+	$(INSTALL) -m 644 $(STAGE)/share/mitsuami/registry/* $(DESTDIR)$(DATADIR)/mitsuami/registry/
 	$(INSTALL) -m 644 $(STAGE)/mitsuami.pc $(DESTDIR)$(LIBDIR)/pkgconfig/mitsuami.pc
 
 uninstall:
 	rm -f $(DESTDIR)$(LIBDIR)/$(LIB) $(addprefix $(DESTDIR)$(LIBDIR)/,$(LINK_NAMES))
-	rm -f $(DESTDIR)$(INCLUDEDIR)/mitsuami/mitsuami.h $(DESTDIR)$(INCLUDEDIR)/mitsuami/mitsuami_extras.h
-	-rmdir $(DESTDIR)$(INCLUDEDIR)/mitsuami
+	rm -rf $(DESTDIR)$(INCLUDEDIR)/mitsuami $(DESTDIR)$(DATADIR)/mitsuami
 	rm -f $(DESTDIR)$(LIBDIR)/pkgconfig/mitsuami.pc
 
 clean:

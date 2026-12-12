@@ -2,7 +2,7 @@
 # through override_dependency) or installed, with a pkg-config file.
 # Cargo builds the library; packaging/stage.py names it for C.
 project('mitsuami', 'c',
-  version: '0.1.0', # Cargo.toml's; tests/build-systems.sh checks they match
+  version: '1.0.0', # Cargo.toml's; tests/build-systems.sh checks they match
   meson_version: '>= 1.1',
   license: 'MIT OR Apache-2.0',
 )
@@ -25,8 +25,8 @@ if get_option('kde')
 endif
 
 version = meson.project_version()
-# The ABI's version: every 0.x is 0, and from 1.0 on a breaking release is
-# a new major.
+# The C API's major: a breaking release is a new major, and adding functions
+# a new minor.
 soversion = version.split('.')[0]
 if host_machine.system() == 'darwin'
   lib_outputs = ['libmitsuami.' + soversion + '.dylib', 'libmitsuami.dylib']
@@ -57,14 +57,24 @@ lib = custom_target('libmitsuami',
   install_dir: lib_install,
 )
 
-# The headers, in <build>/include/mitsuami, so <mitsuami/mitsuami.h>
-# resolves in a subproject build as it does once installed.
-subdir('include/mitsuami')
+subdir('include')
+
+# mimi.xml and the extensions' fragments, for bindings generated from them.
+registry = custom_target('mitsuami-registry',
+  output: 'registry',
+  command: [python, stage, 'files', 'share/mitsuami/registry', '@OUTPUT@',
+            '--target-dir', cargo_dir, '--profile', profile],
+  depends: lib,
+  build_always_stale: true,
+  install: true,
+  install_dir: get_option('datadir') / 'mitsuami',
+)
 
 mitsuami_dep = declare_dependency(
   link_with: lib[link_index],
   include_directories: include_directories('include'),
   sources: headers,
+  variables: {'registrydir': registry.full_path()},
 )
 meson.override_dependency('mitsuami', mitsuami_dep)
 
@@ -72,6 +82,7 @@ pc = configuration_data()
 pc.set('prefix', get_option('prefix'))
 pc.set('libdir', get_option('prefix') / get_option('libdir'))
 pc.set('includedir', get_option('prefix') / get_option('includedir'))
+pc.set('datadir', get_option('prefix') / get_option('datadir'))
 pc.set('version', version)
 configure_file(
   input: 'mitsuami.pc.in',

@@ -1,9 +1,11 @@
 prefix=@prefix@
 libdir=@libdir@
 includedir=@includedir@
+# mimi.xml and the extensions' fragments, for bindings generated from them.
+registrydir=@datadir@/mitsuami/registry
 
 Name: mitsuami
-Description: Native UIs on every platform, from C: mitsuami's C ABI
+Description: Native UIs on every platform, from C: mitsuami's C API
 Version: @version@
 Libs: -L${libdir} -lmitsuami
 Cflags: -I${includedir}

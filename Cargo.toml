@@ -1,7 +1,8 @@
 [package]
 name = "libmitsuami"
-description = "mitsuami for C and C++: its C ABI as one shared library, for any build system"
-version = "0.1.0"
+description = "mitsuami for C and C++: its C API as one shared library, for any build system"
+# The C API's version (MIMI_CURRENT_API_VERSION): the soname is its major.
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
@@ -16,17 +17,20 @@ name = "mitsuami"
 crate-type = ["cdylib"]
 
 [features]
-# mitsuami-extras' widgets too: they have to be in mitsuami's library, as
-# two copies of mitsuami in one process would be two cores.
+# mitsuami-extras' widgets too (MIMI_ROP_extras): an extension has to be in
+# mitsuami's library, as two copies of mitsuami in one process would be two
+# cores.
 extras = ["dep:mitsuami-extras-ffi"]
-# Qt Quick and Kirigami instead of GTK 4 on Linux.
-kde = ["mitsuami-ffi/kde", "mitsuami-extras-ffi?/kde"]
+# Qt Quick and Kirigami instead of GTK 4 on Linux (MIMI_ROP_qt_native in
+# place of MIMI_ROP_gtk_native).
+kde = ["mitsuami-ffi/kde", "mitsuami-ffi-platform/kde", "mitsuami-extras-ffi?/kde"]
 
-# Exact versions: libmitsuami is shipped as a binary. The C ABI isn't
+# Exact versions: libmitsuami is shipped as a binary. The C API isn't
 # released yet: it comes from mitsuami's c-api branch and extras' c-header
 # branch (which builds on c-api), pinned by Cargo.lock. Tags once released.
 [dependencies]
 mitsuami-ffi = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch = "c-api" }
+mitsuami-ffi-platform = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch = "c-api" }
 mitsuami-extras-ffi = { git = "https://github.com/Roboport-Tecnologia/mitsuami-extras", branch = "c-header", optional = true }
 
 # extras asks for mitsuami from crates.io: this holds it on c-api's.
