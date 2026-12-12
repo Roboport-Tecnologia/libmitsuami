@@ -90,6 +90,22 @@ mimiButton(column, "Click me", app);
 
 It's C99 (compound literals, which C++ doesn't have).
 
+Each extension that makes nodes has its constructors in a header of its
+own, `mitsuami/mitsuami_<extension>_helpers.h`, generated from its
+registry fragment. Extras' makes `mimiTextAreaROP` and
+`mimiFieldWithErrorROP`:
+
+```c
+MimiNode area;
+MimiNode notes = mimiTextAreaROP(column, "Notes", .area = &area, .grow = 1);
+mimiSetTextAreaValueROP(notes, "Some text");
+```
+
+They take their call from `mimiGetInstanceProcAddr`, so an app built with
+them still loads against a library without the extension, and gets
+`MIMI_NULL_HANDLE` there. The extension has to be enabled when the
+instance is made, as for any call of its.
+
 ### C++
 
 `mitsuami/mitsuami.hpp` is to the C API what Vulkan-Hpp is to Vulkan:

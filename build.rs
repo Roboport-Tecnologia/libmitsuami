@@ -96,10 +96,8 @@ fn main() {
     let mut inputs = fragments.clone();
     inputs.extend(GENERATORS.iter().map(PathBuf::from));
     let made = newest(&inputs);
-    let wrappers = [
-        ("mitsuami_helpers.h", helpers::generate(&model)),
-        ("mitsuami.hpp", hpp::generate(&model)),
-    ];
+    let mut wrappers = helpers::generate_all(&model);
+    wrappers.push(("mitsuami.hpp".to_string(), hpp::generate(&model)));
 
     sync(&include, &headers, &wrappers, made);
     sync(&registry, &fragments, &[], made);
@@ -141,7 +139,7 @@ fn newest(files: &[PathBuf]) -> SystemTime {
 /// and nothing else: a file left from another feature set (extras' header
 /// after an extras build) goes. The folder is watched, so a file that's
 /// removed, edited or left over is put right on the next build.
-fn sync(dest: &Path, files: &[PathBuf], generated: &[(&str, String)], made: SystemTime) {
+fn sync(dest: &Path, files: &[PathBuf], generated: &[(String, String)], made: SystemTime) {
     fs::create_dir_all(dest).unwrap_or_else(|e| panic!("create {}: {e}", dest.display()));
     let mut changed = false;
     for src in files {

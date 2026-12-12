@@ -83,9 +83,11 @@ check_install() {
     if [ $extras = 1 ]; then
         [ -f "$include/mitsuami_rop_extras.h" ] || fail "$prefix: no mitsuami_rop_extras.h"
         [ -f "$registry/mimi_rop_extras.xml" ] || fail "$prefix: no mimi_rop_extras.xml"
+        [ -f "$include/mitsuami_rop_extras_helpers.h" ] || fail "$prefix: no mitsuami_rop_extras_helpers.h"
     else
         [ ! -e "$include/mitsuami_rop_extras.h" ] || fail "$prefix: mitsuami_rop_extras.h without extras"
         [ ! -e "$registry/mimi_rop_extras.xml" ] || fail "$prefix: mimi_rop_extras.xml without extras"
+        [ ! -e "$include/mitsuami_rop_extras_helpers.h" ] || fail "$prefix: mitsuami_rop_extras_helpers.h without extras"
     fi
     pc=$lib/pkgconfig/mitsuami.pc
     [ "$(PKG_CONFIG_PATH=$lib/pkgconfig pkg-config --modversion mitsuami)" = "$version" ] || fail "$pc: version"
@@ -128,20 +130,26 @@ ${CXX:-c++} -std=c++20 $strict -fno-exceptions -DMIMI_HPP_NO_EXCEPTIONS -o "$wor
     || fail "counter.cpp doesn't build without exceptions"
 echo "ok: the counters build"
 
-# The wrappers, run: tests/helpers.c and tests/cxx17.cpp make a window and
-# exit on a timer, on a Broadway display (GTK's in-memory one) so nothing
-# opens on the desktop.
+# The wrappers, run: tests/helpers.c, tests/cxx17.cpp and (with extras)
+# tests/extras_helpers.c make a window and exit on a timer, on a Broadway
+# display (GTK's in-memory one) so nothing opens on the desktop.
 ${CC:-cc} -std=c99 $strict -o "$work/make/example/helpers" "$root/tests/helpers.c" $(pc --cflags --libs mitsuami) \
     || fail "tests/helpers.c doesn't build"
 ${CXX:-c++} -std=c++17 $strict -o "$work/make/example/cxx17" "$root/tests/cxx17.cpp" $(pc --cflags --libs mitsuami++) \
     || fail "tests/cxx17.cpp doesn't build as C++17"
+wrapper_tests="helpers cxx17"
+if [ $extras = 1 ]; then
+    ${CC:-cc} -std=c99 $strict -o "$work/make/example/extras_helpers" "$root/tests/extras_helpers.c" \
+        $(pc --cflags --libs mitsuami) || fail "tests/extras_helpers.c doesn't build"
+    wrapper_tests="$wrapper_tests extras_helpers"
+fi
 if [ "$(uname -s)" = Linux ] && command -v gtk4-broadwayd >/dev/null; then
     display=:$(( $$ % 1000 + 100 ))
     gtk4-broadwayd "$display" >/dev/null 2>&1 &
     broadway=$!
     trap 'kill $broadway 2>/dev/null || true' EXIT
     sleep 1
-    for test in helpers cxx17; do
+    for test in $wrapper_tests; do
         GDK_BACKEND=broadway BROADWAY_DISPLAY=$display LD_LIBRARY_PATH="$work/make/prefix/lib" \
             timeout 60 "$work/make/example/$test" || fail "tests/$test failed"
     done

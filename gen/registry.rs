@@ -119,6 +119,30 @@ pub struct Registry {
     pub names: Vec<String>,
     /// The authors' tags (`ROP`), which end an extension's names.
     pub tags: Vec<String>,
+    /// The extensions the fragments describe (the core's own list aside).
+    pub extensions: Vec<Extension>,
+}
+
+/// An extension a fragment describes.
+#[derive(Clone, Debug)]
+pub struct Extension {
+    /// `MIMI_ROP_extras`.
+    pub name: String,
+    /// Its commands, in the fragment's order.
+    pub commands: Vec<String>,
+}
+
+impl Extension {
+    /// Its header's name without `.h`: `mitsuami_rop_extras`.
+    pub fn header(&self) -> String {
+        format!(
+            "mitsuami_{}",
+            self.name
+                .strip_prefix("MIMI_")
+                .expect("MIMI_…")
+                .to_ascii_lowercase()
+        )
+    }
 }
 
 impl Registry {
@@ -189,6 +213,19 @@ impl Registry {
         // An extension's values for the core's enums.
         for extensions in children(root, "extensions") {
             for extension in children(extensions, "extension") {
+                if !core {
+                    self.extensions.push(Extension {
+                        name: extension
+                            .attribute("name")
+                            .expect("an extension's name")
+                            .to_string(),
+                        commands: children(extension, "require")
+                            .flat_map(|r| children(r, "command"))
+                            .filter_map(|c| c.attribute("name"))
+                            .map(str::to_string)
+                            .collect(),
+                    });
+                }
                 for require in children(extension, "require") {
                     for e in children(require, "enum") {
                         let mut v = value(e);
