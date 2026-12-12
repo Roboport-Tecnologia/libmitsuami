@@ -178,12 +178,31 @@ fn sync(dest: &Path, files: &[PathBuf], generated: &[(String, String)], made: Sy
             .chain(generated.first().map(|_| made))
             .max();
         if let Some(newest) = newest {
-            fs::File::open(dest)
+            open_folder(dest)
                 .and_then(|f| f.set_modified(newest))
                 .unwrap_or_else(|e| panic!("date {}: {e}", dest.display()));
         }
     }
     println!("cargo:rerun-if-changed={}", dest.display());
+}
+
+/// Opens a folder to date it. Windows opens a folder only with
+/// `FILE_FLAG_BACKUP_SEMANTICS`, and dates a file only when it was opened
+/// with `FILE_WRITE_ATTRIBUTES`.
+#[cfg(windows)]
+fn open_folder(dir: &Path) -> std::io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    fs::File::options()
+        .access_mode(FILE_WRITE_ATTRIBUTES)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(dir)
+}
+
+#[cfg(not(windows))]
+fn open_folder(dir: &Path) -> std::io::Result<fs::File> {
+    fs::File::open(dir)
 }
 
 /// `target/<profile>` (or `target/<triple>/<profile>`), where Cargo puts the
