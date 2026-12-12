@@ -165,6 +165,22 @@ return app.run();
   ```
 
   An exception thrown by one ends the loop, and `run()` throws it.
+- Embedded, for a host that owns the loop: make the App from an
+  `InstanceCreateInfo` with `mimi::InstanceCreateFlagBits::eEmbedded`.
+  A host with a loop of its own calls `pumpEvents(timeout)` in it until
+  `ended()`; a GTK, Qt or AppKit app calls nothing, its own loop turns the
+  instance. A handler's exception ends the app, as in `run()`, and
+  `pumpEvents()` throws it (or `exception()` gives it). WinUI can't embed.
+
+  ```cpp
+  mimi::App app(mimi::InstanceCreateInfo()
+                    .setFlags(mimi::InstanceCreateFlagBits::eEmbedded)
+                    .setApplicationInfo({.id = "com.example.Game", .name = "Game"}));
+  while (!app.ended()) {
+      app.pumpEvents();  // nothing ready: returns at once
+      renderFrame();
+  }
+  ```
 - A call that makes a request takes a handler for its one answer, and
   gives a `mimi::Request` to `cancel()`:
   `app.showAlert(info, [](const mimi::AlertAnsweredEvent &answer) {...})`.

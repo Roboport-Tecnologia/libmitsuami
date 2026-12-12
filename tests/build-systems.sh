@@ -168,8 +168,8 @@ if [ $windows = 0 ]; then
         || fail "counter.cpp doesn't build without exceptions"
     echo "ok: the counters build"
 
-    # The wrappers, run: tests/helpers.c, tests/cxx17.cpp, tests/requests.cpp, tests/callbacks.cpp
-    # and (with extras) tests/extras_helpers.c and tests/extras.cpp make a window and exit on a
+    # The wrappers, run: tests/helpers.c, tests/cxx17.cpp, tests/requests.cpp, tests/callbacks.cpp,
+    # tests/embedded.cpp and (with extras) tests/extras_helpers.c and tests/extras.cpp make a window and exit on a
     # timer. On Linux, on a Broadway display (GTK's in-memory one) so nothing opens on the desktop;
     # on macOS, AppKit has no such display, so their windows show for a moment.
     ${CC:-cc} -std=c99 $strict -o "$work/make/example/helpers" "$root/tests/helpers.c" $(pc --cflags --libs mitsuami) \
@@ -180,7 +180,9 @@ if [ $windows = 0 ]; then
         $(pc --cflags --libs mitsuami++) || fail "tests/requests.cpp doesn't build"
     ${CXX:-c++} -std=c++17 $strict -o "$work/make/example/callbacks" "$root/tests/callbacks.cpp" \
         $(pc --cflags --libs mitsuami++) || fail "tests/callbacks.cpp doesn't build"
-    wrapper_tests="helpers cxx17 requests callbacks"
+    ${CXX:-c++} -std=c++17 $strict -o "$work/make/example/embedded" "$root/tests/embedded.cpp" \
+        $(pc --cflags --libs mitsuami++) || fail "tests/embedded.cpp doesn't build"
+    wrapper_tests="helpers cxx17 requests callbacks embedded"
     if [ $extras = 1 ]; then
         ${CC:-cc} -std=c99 $strict -o "$work/make/example/extras_helpers" "$root/tests/extras_helpers.c" \
             $(pc --cflags --libs mitsuami) || fail "tests/extras_helpers.c doesn't build"
@@ -271,7 +273,8 @@ if [ $windows = 1 ]; then
     msvc cxx17 -std:c++17 $cxx "$(cygpath -m "$root/tests/cxx17.cpp")"
     msvc requests -std:c++20 $cxx "$(cygpath -m "$root/tests/requests.cpp")"
     msvc callbacks -std:c++17 $cxx "$(cygpath -m "$root/tests/callbacks.cpp")"
-    wrapper_tests="helpers cxx17 requests callbacks"
+    msvc embedded -std:c++17 $cxx "$(cygpath -m "$root/tests/embedded.cpp")"
+    wrapper_tests="helpers cxx17 requests callbacks embedded"
     if [ $extras = 1 ]; then
         msvc extras_helpers -std:c11 "$(cygpath -m "$root/tests/extras_helpers.c")"
         msvc extras -std:c++17 $cxx "$(cygpath -m "$root/tests/extras.cpp")"

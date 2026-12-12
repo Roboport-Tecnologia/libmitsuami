@@ -1541,6 +1541,7 @@ const PREAMBLE: &str = r#"/* C++ over mitsuami's C API, as Vulkan-Hpp is to Vulk
 #include <cstdio>
 #include <exception>
 #include <functional>
+#include <chrono>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -1801,22 +1802,33 @@ public:
         named enabled. */
     explicit App(ApplicationInfo info, MessageCallback onMessage = printMessage,
                  const std::vector<const char *> &extensions = {})
+        : App(InstanceCreateInfo()
+                  .setApplicationInfo(info)
+                  .setEnabledExtensionCount(static_cast<uint32_t>(extensions.size()))
+                  .setEnabledExtensionNames(extensions.data()),
+              std::move(onMessage))
+    {
+    }
+
+    /** Makes the instance from all of its create info: its flags (`eEmbedded`, for a host
+        that owns the loop), icon and extensions. The event callback and its `userData` are
+        the App's, whatever `info` says, and `applicationInfo.apiVersion` is this header's if
+        it's 0. */
+    explicit App(const InstanceCreateInfo &info, MessageCallback onMessage = printMessage)
         : onMessage_(std::move(onMessage))
     {
-        if (info.apiVersion == 0)
-            info.apiVersion = MIMI_CURRENT_API_VERSION;
         MimiDebugMessengerCreateInfo messenger{};
         messenger.type = MIMI_TYPE_DEBUG_MESSENGER_CREATE_INFO;
+        messenger.next = info.next;
         messenger.pfnUserCallback = &App::messageCallback;
         messenger.userData = this;
-        MimiInstanceCreateInfo create{};
-        create.type = MIMI_TYPE_INSTANCE_CREATE_INFO;
-        create.next = onMessage_ ? &messenger : nullptr;
-        create.applicationInfo = info;
-        create.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
-        create.enabledExtensionNames = extensions.data();
+        MimiInstanceCreateInfo create = info;
+        create.next = onMessage_ ? &messenger : info.next;
+        if (create.applicationInfo.apiVersion == 0)
+            create.applicationInfo.apiVersion = MIMI_CURRENT_API_VERSION;
         create.pfnEventCallback = &App::eventCallback;
         create.userData = this;
+        embedded_ = (create.flags & MIMI_INSTANCE_CREATE_EMBEDDED_BIT) != 0;
         detail::check(mimiCreateInstance(&create, &instance_), "mimiCreateInstance");
     }
     ~App() { mimiDestroyInstance(instance_); }
@@ -1862,6 +1874,40 @@ public:
         return MIMI_FAILED(result) ? 1 : 0;
     }
     Result requestExit() const { return detail::check(mimiRequestExit(instance_), "mimiRequestExit"); }
+
+    /** Waits forever, as a timeout of pumpEvents. */
+    static constexpr std::chrono::nanoseconds waitForever{-1};
+
+    /** An embedded instance's loop, turned from the host's: what's ready, after waiting up to
+        `timeout` for something to be (zero: not at all; waitForever: as long as it takes),
+        calling the handlers from inside. Result::eTimeoutExpired if nothing came. A handler's
+        exception ends the app, as in run(), and is thrown here. A host that runs the
+        platform's own loop (a GTK, Qt or AppKit app) calls nothing: the handlers are called
+        as it turns. */
+    Result pumpEvents(std::chrono::nanoseconds timeout = std::chrono::nanoseconds::zero())
+    {
+        MimiResult result = mimiPumpEvents(instance_, static_cast<int64_t>(timeout.count()));
+#if !defined(MIMI_HPP_NO_EXCEPTIONS)
+        if (pending_) {
+            std::exception_ptr pending = pending_;
+            pending_ = nullptr;
+            std::rethrow_exception(pending);
+        }
+#endif
+        return detail::check(result, "mimiPumpEvents");
+    }
+
+    /** Whether the app has ended: run() returned, or an embedded instance's last event,
+        INSTANCE_ENDED, came (its last window closed, or requestExit). A host's loop ends
+        then, and destroys the App once pumpEvents() has returned, never from a handler. */
+    bool ended() const noexcept { return ended_; }
+    bool embedded() const noexcept { return embedded_; }
+
+#if !defined(MIMI_HPP_NO_EXCEPTIONS)
+    /** The exception a handler threw, which ended the app, until run() or pumpEvents()
+        throws it: for a host that runs the platform's own loop and calls neither. */
+    std::exception_ptr exception() const noexcept { return pending_; }
+#endif
 
 private:
     friend class Node;
@@ -1950,10 +1996,16 @@ private:
             detail::Handler handler = found->second;
             handler(event);
         }
+        // An embedded instance's last event: its timers ended with it.
+        if (event->type == MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED) {
+            ended_ = true;
+            timers_.clear();
+        }
     }
 
     MimiInstance instance_ = MIMI_NULL_HANDLE;
     bool ended_ = false;
+    bool embedded_ = false;
     MessageCallback onMessage_;
 #if !defined(MIMI_HPP_NO_EXCEPTIONS)
     std::exception_ptr pending_;
