@@ -97,28 +97,7 @@ impl Gen<'_> {
             .iter()
             .filter(|m| !OWN.contains(&m.name.as_str()))
             .map(|m| {
-                // The registry's word, else the bit named for it, else the bit
-                // whose comment names it (`position` and `inset`).
-                let conventional = format!("MIMI_LAYOUT_{}_BIT", screaming(&m.name));
-                let quoted = format!("`{}`", m.name);
-                let bit = m
-                    .mask
-                    .clone()
-                    .or_else(|| {
-                        bits.values
-                            .iter()
-                            .find(|b| b.name == conventional)
-                            .map(|b| b.name.clone())
-                    })
-                    .or_else(|| {
-                        bits.values
-                            .iter()
-                            .find(|b| b.comment.contains(&quoted))
-                            .map(|b| b.name.clone())
-                    })
-                    .unwrap_or_else(|| {
-                        panic!("no MimiLayoutFlagBits bit for MimiLayoutInfo.{}", m.name)
-                    });
+                let bit = mask_bit(m, bits);
                 (m.clone(), bit)
             })
             .collect()
@@ -442,7 +421,7 @@ static inline MimiResult {textf}(MimiNode node, MimiTextProperty property, const
             .registry
             .structs
             .iter()
-            .filter(|s| s.name.starts_with("MimiEventData") && s.type_value().is_some())
+            .filter(|s| s.core && s.name.starts_with("MimiEventData") && s.type_value().is_some())
             .cloned()
             .collect();
         for s in events {
@@ -467,7 +446,7 @@ static inline MimiResult {textf}(MimiNode node, MimiTextProperty property, const
             .registry
             .commands
             .iter()
-            .filter(|c| c.params.iter().any(|p| p.name.ends_with("CapacityInput")))
+            .filter(|c| c.core && c.params.iter().any(|p| p.name.ends_with("CapacityInput")))
             .cloned()
             .collect();
         for c in commands {
@@ -583,6 +562,35 @@ static inline MimiResult {textf}(MimiNode node, MimiTextProperty property, const
 #define MIMI_MENU_SUBMENU_END ((MimiMenuItem){{.type = {ty}, .kind = MIMI_MENU_ITEM_KIND_SUBMENU_END}})"
         ));
     }
+}
+
+/// The layout flag bit a `MimiLayoutInfo` member is masked by: the
+/// registry's word, else the bit named for it, else the bit whose comment
+/// names it (`position` and `inset`).
+pub fn mask_bit(member: &Decl, bits: &crate::registry::Enum) -> String {
+    let conventional = format!("MIMI_LAYOUT_{}_BIT", screaming(&member.name));
+    let quoted = format!("`{}`", member.name);
+    member
+        .mask
+        .clone()
+        .or_else(|| {
+            bits.values
+                .iter()
+                .find(|b| b.name == conventional)
+                .map(|b| b.name.clone())
+        })
+        .or_else(|| {
+            bits.values
+                .iter()
+                .find(|b| b.comment.contains(&quoted))
+                .map(|b| b.name.clone())
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "no MimiLayoutFlagBits bit for MimiLayoutInfo.{}",
+                member.name
+            )
+        })
 }
 
 /// The create info a create command takes second.

@@ -77,6 +77,9 @@ mitsuami_dep = declare_dependency(
   variables: {'registrydir': registry.full_path()},
 )
 meson.override_dependency('mitsuami', mitsuami_dep)
+# mitsuami.hpp: C++17 over the same library, header-only.
+mitsuami_cxx_dep = declare_dependency(dependencies: mitsuami_dep)
+meson.override_dependency('mitsuami++', mitsuami_cxx_dep)
 
 pc = configuration_data()
 pc.set('prefix', get_option('prefix'))
@@ -84,9 +87,11 @@ pc.set('libdir', get_option('prefix') / get_option('libdir'))
 pc.set('includedir', get_option('prefix') / get_option('includedir'))
 pc.set('datadir', get_option('prefix') / get_option('datadir'))
 pc.set('version', version)
-configure_file(
-  input: 'mitsuami.pc.in',
-  output: 'mitsuami.pc',
-  configuration: pc,
-  install_dir: get_option('libdir') / 'pkgconfig',
-)
+foreach name : ['mitsuami', 'mitsuami++']
+  configure_file(
+    input: name + '.pc.in',
+    output: name + '.pc',
+    configuration: pc,
+    install_dir: get_option('libdir') / 'pkgconfig',
+  )
+endforeach

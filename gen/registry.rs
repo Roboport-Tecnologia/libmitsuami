@@ -45,6 +45,14 @@ pub struct Struct {
     pub name: String,
     pub members: Vec<Decl>,
     pub structextends: Vec<String>,
+    /// Written only by the library: an event, a two-call array's element.
+    pub returned_only: bool,
+    /// For a node event: the kinds that send it by themselves (`all`: any).
+    pub kinds: Option<Vec<String>>,
+    /// For a node event: the properties or commands that turn it on.
+    pub enabled_by: Vec<String>,
+    /// From `mimi.xml`, not an extension's fragment (whose header declares it).
+    pub core: bool,
 }
 
 impl Struct {
@@ -70,6 +78,8 @@ pub struct Value {
     pub text: Option<String>,
     /// An enum property's enum, where the registry says.
     pub value_enum: Option<String>,
+    /// The extension that adds it to a core enum, whose header declares it.
+    pub extension: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -81,6 +91,8 @@ pub struct Enum {
 #[derive(Clone, Debug)]
 pub struct Command {
     pub name: String,
+    /// From `mimi.xml`, not an extension's fragment.
+    pub core: bool,
     pub params: Vec<Decl>,
 }
 
@@ -106,6 +118,8 @@ pub struct Registry {
     pub commands: Vec<Command>,
     /// Every name the C API declares: types, enum values, commands, macros.
     pub names: Vec<String>,
+    /// The authors' tags (`ROP`), which end an extension's names.
+    pub tags: Vec<String>,
 }
 
 impl Registry {
@@ -113,17 +127,24 @@ impl Registry {
     /// extend a core enum are added to it.
     pub fn read(files: &[&Path]) -> Registry {
         let mut registry = Registry::default();
-        for file in files {
+        for (i, file) in files.iter().enumerate() {
             let text =
                 fs::read_to_string(file).unwrap_or_else(|e| panic!("read {}: {e}", file.display()));
             let doc = roxmltree::Document::parse(&text)
                 .unwrap_or_else(|e| panic!("parse {}: {e}", file.display()));
-            registry.add(doc.root_element());
+            registry.add(doc.root_element(), i == 0);
         }
         registry
     }
 
-    fn add(&mut self, root: roxmltree::Node) {
+    fn add(&mut self, root: roxmltree::Node, core: bool) {
+        for tags in children(root, "tags") {
+            self.tags.extend(
+                children(tags, "tag")
+                    .filter_map(|t| t.attribute("name"))
+                    .map(str::to_string),
+            );
+        }
         for types in children(root, "types") {
             for ty in children(types, "type") {
                 if let Some(name) = ty.attribute("name").or_else(|| child_text(ty, "name")) {
@@ -134,6 +155,10 @@ impl Registry {
                         name: ty.attribute("name").expect("a struct's name").to_string(),
                         members: children(ty, "member").map(decl).collect(),
                         structextends: list(ty.attribute("structextends")),
+                        returned_only: ty.attribute("returnedonly") == Some("true"),
+                        kinds: ty.attribute("kinds").map(|k| list(Some(k))),
+                        enabled_by: list(ty.attribute("enabledby")),
+                        core,
                     });
                 }
             }
@@ -157,6 +182,7 @@ impl Registry {
                 self.names.push(name.clone());
                 self.commands.push(Command {
                     name,
+                    core,
                     params: children(command, "param").map(decl).collect(),
                 });
             }
@@ -166,7 +192,8 @@ impl Registry {
             for extension in children(extensions, "extension") {
                 for require in children(extension, "require") {
                     for e in children(require, "enum") {
-                        let v = value(e);
+                        let mut v = value(e);
+                        v.extension = extension.attribute("name").map(str::to_string);
                         self.names.push(v.name.clone());
                         if let Some(target) = e.attribute("extends")
                             && let Some(en) = self.enums.iter_mut().find(|en| en.name == target)
@@ -199,7 +226,7 @@ impl Registry {
         let families: Vec<(&Command, &Enum)> = self
             .commands
             .iter()
-            .filter(|c| c.name.starts_with("mimiSet") && c.name.ends_with("Property"))
+            .filter(|c| c.core && c.name.starts_with("mimiSet") && c.name.ends_with("Property"))
             .filter_map(|c| {
                 c.params
                     .get(1)
@@ -292,6 +319,7 @@ fn value(e: roxmltree::Node) -> Value {
         create: e.attribute("create").map(str::to_string),
         text: e.attribute("text").map(str::to_string),
         value_enum: e.attribute("enum").map(str::to_string),
+        extension: None,
     }
 }
 

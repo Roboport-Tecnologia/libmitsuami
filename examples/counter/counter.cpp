@@ -1,0 +1,20 @@
+// The counter of counter.c, with mitsuami.hpp: an App that owns the instance,
+// a class per kind of node, and lambdas for events.
+#include <string>
+
+#include <mitsuami/mitsuami.hpp>
+
+int main()
+{
+    mimi::App app{{.id = "com.example.Counter", .name = "Counter"}};
+    unsigned clicks = 0;
+    app.onReady([&] {
+        auto window = app.window({.title = "Counter", .size = {320, 0}, .sizing = mimi::WindowSizing::FitContentHeight});
+        auto column = window.add<mimi::Container>(mimi::Layout{}.gap(mimi::Spacing::Md).padding(mimi::Spacing::Lg));
+        auto label = column.add<mimi::Text>("Not clicked yet");
+        column.add<mimi::Button>("Click me").onClicked([&clicks, label] {
+            label.setText("Clicked " + std::to_string(++clicks) + " times");
+        });
+    });
+    return app.run();
+}

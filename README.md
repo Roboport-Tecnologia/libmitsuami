@@ -19,10 +19,10 @@ Kirigami's.
 | | Linux and the BSDs | macOS | Windows |
 |---|---|---|---|
 | Library | `libmitsuami.so.<version>`, with `libmitsuami.so.<major>` and `libmitsuami.so` links | `libmitsuami.<major>.dylib` (install name `@rpath/libmitsuami.<major>.dylib`), with a `libmitsuami.dylib` link | `mitsuami.dll` and `mitsuami.lib` |
-| Headers | `include/mitsuami/mitsuami.h`, `mitsuami_helpers.h`, a `mitsuami_rop_<name>.h` per extension (every platform's), and `mitsuami_rop_extras.h` with extras | same | same |
+| Headers | `include/mitsuami/mitsuami.h`, `mitsuami_helpers.h`, `mitsuami.hpp` (the `mitsuami++` component), a `mitsuami_rop_<name>.h` per extension (every platform's), and `mitsuami_rop_extras.h` with extras | same | same |
 | Registry | `share/mitsuami/registry/`: `mimi.xml` and a fragment per extension, for generating bindings | same | same |
 | CMake | `lib/cmake/mitsuami/` | same | same |
-| pkg-config | `lib/pkgconfig/mitsuami.pc` | same | (none) |
+| pkg-config | `lib/pkgconfig/mitsuami.pc` and `mitsuami++.pc` | same | (none) |
 
 libmitsuami's version is the C API's (`MIMI_CURRENT_API_VERSION`), and
 the soname is its major: 1.x is `.so.1`. Breaking the API is a new major
@@ -85,8 +85,55 @@ mimiButton(column, "Click me", app);
   `MIMI_MENU_SEPARATOR`, `MIMI_MENU_SUBMENU("Recent")` and
   `MIMI_MENU_SUBMENU_END`.
 
-It's C99 (compound literals, which C++ doesn't have). `examples/counter/`
-has the counter on the API alone and with the helpers.
+It's C99 (compound literals, which C++ doesn't have).
+
+### C++
+
+`mitsuami/mitsuami.hpp` is to the C API what Vulkan-Hpp is to Vulkan:
+header-only C++17, generated from the registry as the helpers are
+(`gen/hpp.rs`), in the namespace `mimi`.
+
+```cpp
+mimi::App app{{.id = "com.example.Counter", .name = "Counter"}};
+unsigned clicks = 0;
+app.onReady([&] {
+    auto window = app.window({.title = "Counter", .size = {320, 0}});
+    auto column = window.add<mimi::Container>(mimi::Layout{}.gap(mimi::Spacing::Md));
+    auto label = column.add<mimi::Text>("Not clicked yet");
+    column.add<mimi::Button>("Click me").onClicked([&clicks, label] {
+        label.setText("Clicked " + std::to_string(++clicks) + " times");
+    });
+});
+return app.run();
+```
+
+- `mimi::App` owns the instance and its event callback. Neither copied
+  nor moved, it keeps each node's handlers until the node's
+  `NODE_DESTROYED`. A handler takes the event (`const mimi::ClickedEvent &`)
+  or nothing. `app.on<E>(f)` hears every `E`.
+- A class per kind of node (`mimi::Button`, `mimi::ScrollView`…), with
+  that kind's setters and events only, so a property its kind doesn't take
+  doesn't compile. Nodes are handles that own nothing, copied freely.
+  `parent.add<T>(...)` makes one.
+- `enum class` for enums, `mimi::Flags` for masks. The create infos fill
+  their own `type`: designated initialisers in C++20, chained setters
+  (`WindowCreateInfo().setTitle("Counter")`) in C++17.
+- `mimi::Layout` names each field it's given in the mask, so it's exact
+  for a change as for a new node.
+- `mimi::Timer`, from `app.timer(ms, f)`, stops when it's destroyed.
+- A failed call throws `mimi::Error`, with its result. Define
+  `MIMI_HPP_NO_EXCEPTIONS` and it returns the `mimi::Result` instead, a
+  failed create gives a null node, and the debug messenger says why. An
+  exception thrown by a handler ends the loop and `run()` throws it.
+
+It covers the core. Extensions' functions are reached with
+`mimiGetInstanceProcAddr`, as from C. Link `mitsuami::mitsuami++` in CMake
+(`find_package(mitsuami COMPONENTS mitsuami++)` once installed), or ask
+pkg-config or Meson for `mitsuami++`. It's installed as a CMake component
+of its own, `mitsuami++`, so a distribution may package it apart.
+
+`examples/counter/` has the counter written each way: on the API alone,
+with the helpers, and in C++.
 
 ### CMake
 
@@ -148,7 +195,10 @@ It builds and installs the library with make, CMake and Meson into a
 scratch folder. Then it builds `hello` all six ways and runs each one:
 make and Meson through pkg-config, CMake through `find_package`,
 `add_subdirectory` and FetchContent, and Meson as a subproject. It builds
-the counters as strict C99 and C11. It also
+the counters as strict C99 and C11 and as C++20, and runs
+`tests/helpers.c` and `tests/cxx17.cpp` (each makes a window and checks
+what the wrappers did) on a Broadway display, GTK's in-memory one, where
+`gtk4-broadwayd` is installed. It also
 checks the soname, the links, the headers, the registry, the extensions
 the library lists, and that every version matches `Cargo.toml`, the API
 version the library reports included.

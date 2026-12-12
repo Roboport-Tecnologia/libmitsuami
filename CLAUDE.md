@@ -20,7 +20,9 @@ regenerate their headers and registry. Nothing here defines ABI code.
   copy those folders whole: which files there are depends on the features.
 - `gen/`: the wrappers' generators, which `build.rs` runs on the
   registry it copied (mitsuami-ffi's `DESIGN.md` §12b): `registry.rs` reads
-  it, `helpers.rs` writes `mitsuami_helpers.h`. They read the registry as
+  it, `helpers.rs` writes `mitsuami_helpers.h` and `hpp.rs` `mitsuami.hpp`
+  (the CMake component and pkg-config module `mitsuami++`). Both cover
+  the core's registry, not the extensions'. They read the registry as
   any binding would; a fact it lacks is added in mitsuami-ffi-gen, not
   guessed here (the naming fallbacks in `helpers.rs` are until it has
   them).
@@ -30,8 +32,10 @@ regenerate their headers and registry. Nothing here defines ABI code.
   Meson does this through `packaging/stage.py`.
 - `examples/`: one hello program, and a folder per way of building it;
   `examples/counter/`, the counter written each way (on the API, with the
-  helpers).
-- `tests/build-systems.sh`: the packaging test.
+  helpers, in C++).
+- `tests/build-systems.sh`: the packaging test. It also builds the
+  counters and runs `tests/helpers.c` and `tests/cxx17.cpp` on a private
+  Broadway display (`gtk4-broadwayd`), so nothing opens on the desktop.
 
 ## Rules
 

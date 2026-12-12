@@ -1,4 +1,5 @@
-# find_package(mitsuami): the installed libmitsuami as mitsuami::mitsuami.
+# find_package(mitsuami [COMPONENTS mitsuami++]): the installed libmitsuami
+# as mitsuami::mitsuami, and mitsuami.hpp as mitsuami::mitsuami++.
 @PACKAGE_INIT@
 
 set(mitsuami_EXTRAS @MITSUAMI_EXTRAS@)
@@ -16,6 +17,17 @@ if(NOT TARGET mitsuami::mitsuami)
   if(NOT "@MITSUAMI_INSTALLED_IMPLIB@" STREQUAL "")
     set_target_properties(mitsuami::mitsuami PROPERTIES
       IMPORTED_IMPLIB "${PACKAGE_PREFIX_DIR}/@MITSUAMI_INSTALLED_IMPLIB@")
+  endif()
+endif()
+
+# The mitsuami++ component, mitsuami.hpp, where it's installed.
+if(EXISTS "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_INCLUDEDIR@/mitsuami/mitsuami.hpp")
+  set(mitsuami_mitsuami++_FOUND TRUE)
+  if(NOT TARGET mitsuami::mitsuami++)
+    add_library(mitsuami::mitsuami++ INTERFACE IMPORTED)
+    set_target_properties(mitsuami::mitsuami++ PROPERTIES
+      INTERFACE_LINK_LIBRARIES mitsuami::mitsuami
+      INTERFACE_COMPILE_FEATURES cxx_std_17)
   endif()
 endif()
 

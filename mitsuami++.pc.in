@@ -1,0 +1,8 @@
+prefix=@prefix@
+includedir=@includedir@
+
+Name: mitsuami++
+Description: C++ over mitsuami's C API: header-only, C++17
+Version: @version@
+Requires: mitsuami = @version@
+Cflags: -I${includedir}

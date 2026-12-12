@@ -49,7 +49,7 @@ make_links = $(foreach l,$(LINKS),ln -sf $(lastword $(subst :, ,$(l))) $(1)/$(fi
 
 .PHONY: all cargo install uninstall clean FORCE
 
-all: cargo $(STAGE)/mitsuami.pc
+all: cargo $(STAGE)/mitsuami.pc $(STAGE)/mitsuami++.pc
 
 # Cargo decides what's stale, so it runs every time.
 cargo:
@@ -63,7 +63,7 @@ cargo:
 	cp -pR $(BUILT)/share/mitsuami/registry $(STAGE)/share/mitsuami/
 
 # Written every time, so it has the PREFIX this run was given.
-$(STAGE)/mitsuami.pc: mitsuami.pc.in FORCE
+$(STAGE)/%.pc: %.pc.in FORCE
 	@mkdir -p $(STAGE)
 	sed -e 's|@prefix@|$(PREFIX)|' -e 's|@libdir@|$(LIBDIR)|' \
 	    -e 's|@includedir@|$(INCLUDEDIR)|' -e 's|@datadir@|$(DATADIR)|' \
@@ -76,12 +76,12 @@ install: all
 	$(call make_links,$(DESTDIR)$(LIBDIR))
 	$(INSTALL) -m 644 $(STAGE)/include/mitsuami/* $(DESTDIR)$(INCLUDEDIR)/mitsuami/
 	$(INSTALL) -m 644 $(STAGE)/share/mitsuami/registry/* $(DESTDIR)$(DATADIR)/mitsuami/registry/
-	$(INSTALL) -m 644 $(STAGE)/mitsuami.pc $(DESTDIR)$(LIBDIR)/pkgconfig/mitsuami.pc
+	$(INSTALL) -m 644 $(STAGE)/mitsuami.pc $(STAGE)/mitsuami++.pc $(DESTDIR)$(LIBDIR)/pkgconfig/
 
 uninstall:
 	rm -f $(DESTDIR)$(LIBDIR)/$(LIB) $(addprefix $(DESTDIR)$(LIBDIR)/,$(LINK_NAMES))
 	rm -rf $(DESTDIR)$(INCLUDEDIR)/mitsuami $(DESTDIR)$(DATADIR)/mitsuami
-	rm -f $(DESTDIR)$(LIBDIR)/pkgconfig/mitsuami.pc
+	rm -f $(DESTDIR)$(LIBDIR)/pkgconfig/mitsuami.pc $(DESTDIR)$(LIBDIR)/pkgconfig/mitsuami++.pc
 
 clean:
 	rm -rf $(STAGE)

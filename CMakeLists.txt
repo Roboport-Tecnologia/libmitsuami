@@ -1,6 +1,6 @@
 # libmitsuami for CMake: through add_subdirectory or FetchContent, or
 # installed and found with find_package(mitsuami). Either way apps link
-# mitsuami::mitsuami. Cargo builds the library; this names it for C.
+# mitsuami::mitsuami, and C++ apps on mitsuami.hpp mitsuami::mitsuami++. Cargo builds the library; this names it for C.
 cmake_minimum_required(VERSION 3.21)
 
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" _cargo_toml)
@@ -113,6 +113,11 @@ if(WIN32)
 endif()
 add_dependencies(mitsuami mitsuami_cargo)
 add_library(mitsuami::mitsuami ALIAS mitsuami)
+# mitsuami.hpp, header-only: C++17 over the same library.
+add_library(mitsuami_cxx INTERFACE)
+target_link_libraries(mitsuami_cxx INTERFACE mitsuami)
+target_compile_features(mitsuami_cxx INTERFACE cxx_std_17)
+add_library(mitsuami::mitsuami++ ALIAS mitsuami_cxx)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/mitsuamiHelpers.cmake")
 
 # Installed: the library with its links, the headers, the registry, a CMake
@@ -132,7 +137,12 @@ else()
   endforeach()
   install(PROGRAMS ${_lib_files} DESTINATION "${CMAKE_INSTALL_LIBDIR}" ${_made_by})
 endif()
-install(DIRECTORY "${_stage}/include/mitsuami" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}" ${_made_by})
+# mitsuami.hpp is a component of its own (mitsuami++), which a distribution
+# may package apart.
+install(DIRECTORY "${_stage}/include/mitsuami" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}" ${_made_by}
+  PATTERN mitsuami.hpp EXCLUDE)
+install(FILES "${_stage}/include/mitsuami/mitsuami.hpp" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/mitsuami"
+  COMPONENT mitsuami++ ${_made_by})
 install(DIRECTORY "${_stage}/share/mitsuami/registry" DESTINATION "${CMAKE_INSTALL_DATADIR}/mitsuami" ${_made_by})
 
 include(CMakePackageConfigHelpers)
@@ -163,4 +173,7 @@ set(includedir "${CMAKE_INSTALL_FULL_INCLUDEDIR}")
 set(datadir "${CMAKE_INSTALL_FULL_DATADIR}")
 set(version "${PROJECT_VERSION}")
 configure_file(mitsuami.pc.in mitsuami.pc @ONLY)
+configure_file(mitsuami++.pc.in mitsuami++.pc @ONLY)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/mitsuami.pc" DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/mitsuami++.pc" DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig"
+  COMPONENT mitsuami++)

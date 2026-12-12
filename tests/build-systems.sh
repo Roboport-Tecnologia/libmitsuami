@@ -3,7 +3,7 @@
 # prefix, and builds and runs examples/hello against it every way an app
 # can use it: CMake (find_package, add_subdirectory, FetchContent), Meson
 # (pkg-config, subproject) and make (pkg-config). Builds the counter in
-# examples/counter each way it's written too.
+# examples/counter each way it's written too, and runs the wrappers' tests.
 #
 #   tests/build-systems.sh [--extras] [scratch folder]
 #
@@ -74,7 +74,7 @@ check_install() {
     fi
     include=$prefix/include/mitsuami
     registry=$prefix/share/mitsuami/registry
-    for f in "$include/mitsuami.h" "$include/mitsuami_helpers.h" "$include/mitsuami_rop_wayland_surface.h" "$include/mitsuami_rop_win32_surface.h" \
+    for f in "$include/mitsuami.h" "$include/mitsuami_helpers.h" "$include/mitsuami.hpp" "$include/mitsuami_rop_wayland_surface.h" "$include/mitsuami_rop_win32_surface.h" \
         "$registry/mimi.xml" "$registry/mimi_rop_wayland_surface.xml"; do
         [ -f "$f" ] || fail "$prefix: no $f"
     done
@@ -87,6 +87,7 @@ check_install() {
     fi
     pc=$lib/pkgconfig/mitsuami.pc
     [ "$(PKG_CONFIG_PATH=$lib/pkgconfig pkg-config --modversion mitsuami)" = "$version" ] || fail "$pc: version"
+    [ "$(PKG_CONFIG_PATH=$lib/pkgconfig pkg-config --modversion mitsuami++)" = "$version" ] || fail "mitsuami++.pc: version"
     [ "$(PKG_CONFIG_PATH=$lib/pkgconfig pkg-config --variable=registrydir mitsuami)" -ef "$registry" ] \
         || fail "$pc: registrydir"
     echo "ok: $prefix holds the library, its headers, its registry and mitsuami.pc"
@@ -105,17 +106,47 @@ PKG_CONFIG_PATH="$work/make/prefix/lib/pkgconfig" \
 mv "$root/examples/make/hello" "$work/make/example/hello"
 run "$work/make/example/hello" "$work/make/prefix/lib"
 
-# The counter on the C API and with the helpers, as strict C99 and C11.
-# Built and linked, not run: it opens a window.
+# The counter on the C API and with the helpers, as strict C99 and C11, and
+# on mitsuami.hpp as C++20 (and without exceptions). Built and linked, not
+# run: it opens a window.
+pc() {
+    PKG_CONFIG_PATH="$work/make/prefix/lib/pkgconfig" pkg-config "$@"
+}
+strict="-Wall -Wextra -pedantic -Werror"
 for std in c99 c11; do
     for counter in counter counter_helpers; do
-        ${CC:-cc} -std=$std -Wall -Wextra -pedantic -Werror -o "$work/make/example/$counter-$std" \
-            "$root/examples/counter/$counter.c" \
-            $(PKG_CONFIG_PATH="$work/make/prefix/lib/pkgconfig" pkg-config --cflags --libs mitsuami) \
-            || fail "$counter.c doesn't build as $std"
+        ${CC:-cc} -std=$std $strict -o "$work/make/example/$counter-$std" "$root/examples/counter/$counter.c" \
+            $(pc --cflags --libs mitsuami) || fail "$counter.c doesn't build as $std"
     done
 done
+${CXX:-c++} -std=c++20 $strict -o "$work/make/example/counter-cpp" "$root/examples/counter/counter.cpp" \
+    $(pc --cflags --libs mitsuami++) || fail "counter.cpp doesn't build"
+${CXX:-c++} -std=c++20 $strict -fno-exceptions -DMIMI_HPP_NO_EXCEPTIONS -o "$work/make/example/counter-noexcept" \
+    "$root/examples/counter/counter.cpp" $(pc --cflags --libs mitsuami++) \
+    || fail "counter.cpp doesn't build without exceptions"
 echo "ok: the counters build"
+
+# The wrappers, run: tests/helpers.c and tests/cxx17.cpp make a window and
+# exit on a timer, on a Broadway display (GTK's in-memory one) so nothing
+# opens on the desktop.
+${CC:-cc} -std=c99 $strict -o "$work/make/example/helpers" "$root/tests/helpers.c" $(pc --cflags --libs mitsuami) \
+    || fail "tests/helpers.c doesn't build"
+${CXX:-c++} -std=c++17 $strict -o "$work/make/example/cxx17" "$root/tests/cxx17.cpp" $(pc --cflags --libs mitsuami++) \
+    || fail "tests/cxx17.cpp doesn't build as C++17"
+if [ "$(uname -s)" = Linux ] && command -v gtk4-broadwayd >/dev/null; then
+    display=:$(( $$ % 1000 + 100 ))
+    gtk4-broadwayd "$display" >/dev/null 2>&1 &
+    broadway=$!
+    trap 'kill $broadway 2>/dev/null || true' EXIT
+    sleep 1
+    for test in helpers cxx17; do
+        GDK_BACKEND=broadway BROADWAY_DISPLAY=$display LD_LIBRARY_PATH="$work/make/prefix/lib" \
+            timeout 60 "$work/make/example/$test" || fail "tests/$test failed"
+    done
+    echo "ok: the wrappers run"
+else
+    echo "skipped: running the wrappers (needs Linux and gtk4-broadwayd)"
+fi
 
 echo "== cmake"
 cmake -S "$root" -B "$work/cmake/build" -DCMAKE_INSTALL_PREFIX="$work/cmake/prefix" \
@@ -128,6 +159,7 @@ cmake -S "$root/examples/cmake-find-package" -B "$work/cmake/find-package" \
     -DCMAKE_PREFIX_PATH="$work/cmake/prefix"
 cmake --build "$work/cmake/find-package"
 run "$work/cmake/find-package/hello"
+[ -x "$work/cmake/find-package/counter" ] || fail "find_package: no counter"
 
 cmake -S "$root/examples/cmake-subdirectory" -B "$work/cmake/subdirectory" "$cmake_extras"
 cmake --build "$work/cmake/subdirectory"
@@ -156,6 +188,8 @@ rm -rf "$work/meson/subproject-src"
 mkdir -p "$work/meson/subproject-src/example/subprojects" "$work/meson/subproject-src/hello"
 cp "$root/examples/meson/meson.build" "$work/meson/subproject-src/example/"
 cp "$root/examples/hello/hello.c" "$work/meson/subproject-src/hello/"
+mkdir -p "$work/meson/subproject-src/counter"
+cp "$root/examples/counter/counter.cpp" "$work/meson/subproject-src/counter/"
 ln -s "$root" "$work/meson/subproject-src/example/subprojects/mitsuami"
 rm -rf "$work/meson/subproject"
 PKG_CONFIG_PATH= meson setup "$work/meson/subproject" "$work/meson/subproject-src/example" \
