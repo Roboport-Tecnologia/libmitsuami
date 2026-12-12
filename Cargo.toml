@@ -9,9 +9,10 @@ authors = ["David Rios <david.rios.gomes@gmail.com>"]
 publish = false
 
 [lib]
-# The packaging (CMake, Meson, make) installs it as libmitsuami with its
-# soname; Cargo's name keeps clear of the `mitsuami` crate's.
-name = "mitsuami_c"
+# Cargo makes mitsuami.dll (and an import library that records that name),
+# libmitsuami.dylib and libmitsuami.so; the packaging adds the soname's
+# version and links on Linux and the BSDs.
+name = "mitsuami"
 crate-type = ["cdylib"]
 
 [features]

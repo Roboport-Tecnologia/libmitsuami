@@ -6,7 +6,7 @@ there and regenerate their headers. Nothing here defines ABI code.
 
 ## Layout
 
-- `Cargo.toml`, `src/lib.rs`: a `cdylib` named `mitsuami_c` that links the
+- `Cargo.toml`, `src/lib.rs`: a `cdylib` named `mitsuami` that links the
   FFI crates in. One library holds both, because two copies of mitsuami in
   one process would be two cores. `cargo tree -i mitsuami` must show one.
 - `build.rs`: sets the soname (`libmitsuami.so.0`) and the macOS install

@@ -33,11 +33,11 @@ STAGE ?= build
 
 ifeq ($(shell uname -s),Darwin)
 LIB := libmitsuami.dylib
-CARGO_LIB := libmitsuami_c.dylib
+CARGO_LIB := libmitsuami.dylib
 LINKS :=
 else
 LIB := libmitsuami.so.$(VERSION)
-CARGO_LIB := libmitsuami_c.so
+CARGO_LIB := libmitsuami.so
 LINKS := libmitsuami.so.$(SOVERSION) libmitsuami.so
 endif
 

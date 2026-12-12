@@ -16,7 +16,7 @@ Kirigami's.
 
 | | Linux and the BSDs | macOS | Windows |
 |---|---|---|---|
-| Library | `libmitsuami.so.<version>`, with `libmitsuami.so.0` and `libmitsuami.so` links | `libmitsuami.dylib` (install name `@rpath/libmitsuami.dylib`) | `mitsuami_c.dll` and `mitsuami_c.lib` |
+| Library | `libmitsuami.so.<version>`, with `libmitsuami.so.0` and `libmitsuami.so` links | `libmitsuami.dylib` (install name `@rpath/libmitsuami.dylib`) | `mitsuami.dll` and `mitsuami.lib` |
 | Headers | `include/mitsuami/mitsuami.h`, and `mitsuami_extras.h` with extras | same | same |
 | CMake | `lib/cmake/mitsuami/` | same | same |
 | pkg-config | `lib/pkgconfig/mitsuami.pc` | same | (none) |
@@ -24,10 +24,9 @@ Kirigami's.
 The soname tracks the ABI, not the crate version. It stays `.so.0` until
 the ABI settles.
 
-On Windows the DLL keeps Cargo's name, `mitsuami_c.dll`, because the import
-library records the name the DLL was linked as. Renaming the file would
-break every app linked against it. Only CMake supports Windows so far, and
-it hasn't been tried there yet.
+On Windows only CMake is supported so far, and it hasn't been tried there
+yet. The DLL is built as `mitsuami.dll`. Don't rename it: its import
+library records that name.
 
 Define `MITSUAMI_STATIC` before including the header when linking
 statically on Windows. Without it, `MITSUAMI_API` is `dllimport`.

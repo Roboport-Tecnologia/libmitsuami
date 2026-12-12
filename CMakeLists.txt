@@ -41,26 +41,26 @@ endif()
 set(_stage "${CMAKE_CURRENT_BINARY_DIR}/stage")
 file(MAKE_DIRECTORY "${_stage}/lib" "${_stage}/include/mitsuami")
 
-# The names C build systems expect. On Windows the DLL keeps Cargo's name:
-# its import library records it (see README).
+# The names C build systems expect. Cargo's file is already called mitsuami;
+# on Windows it must keep its name, which its import library records.
 set(_links "")
 if(WIN32)
-  set(_lib_name "mitsuami_c.dll")
-  set(_implib_name "mitsuami_c.lib")
+  set(_lib_name "mitsuami.dll")
+  set(_implib_name "mitsuami.lib")
   set(_copy_lib
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/mitsuami_c.dll" "${_stage}/lib/${_lib_name}"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/mitsuami_c.dll.lib" "${_stage}/lib/${_implib_name}")
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/mitsuami.dll" "${_stage}/lib/${_lib_name}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/mitsuami.dll.lib" "${_stage}/lib/${_implib_name}")
   set(_soname "")
 elseif(APPLE)
   set(_lib_name "libmitsuami.dylib")
-  set(_copy_lib COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/libmitsuami_c.dylib" "${_stage}/lib/${_lib_name}")
+  set(_copy_lib COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/libmitsuami.dylib" "${_stage}/lib/${_lib_name}")
   set(_soname "@rpath/libmitsuami.dylib")
 else()
   set(_lib_name "libmitsuami.so.${PROJECT_VERSION}")
   set(_soname "libmitsuami.so.${MITSUAMI_SOVERSION}")
   set(_links "${_soname}" "libmitsuami.so")
   set(_copy_lib
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/libmitsuami_c.so" "${_stage}/lib/${_lib_name}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/libmitsuami.so" "${_stage}/lib/${_lib_name}"
     COMMAND "${CMAKE_COMMAND}" -E create_symlink "${_lib_name}" "${_stage}/lib/${_soname}"
     COMMAND "${CMAKE_COMMAND}" -E create_symlink "${_soname}" "${_stage}/lib/libmitsuami.so")
 endif()

@@ -4,8 +4,8 @@
     stage.py lib OUT [--features F] [--profile P] [--target-dir D]
         The library, named for its ABI: libmitsuami.so.<version> with the
         libmitsuami.so.0 and libmitsuami.so links on Linux and the BSDs,
-        libmitsuami.dylib on macOS, and on Windows Cargo's mitsuami_c.dll
-        with its import library (see README: the DLL keeps Cargo's name).
+        libmitsuami.dylib on macOS, and mitsuami.dll with its import
+        library mitsuami.lib on Windows.
     stage.py headers OUT [--extras] [--profile P] [--target-dir D]
         mitsuami.h, and mitsuami_extras.h with --extras.
 
@@ -63,13 +63,13 @@ def lib(args):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if sys.platform == "darwin":
-        copy(built / "libmitsuami_c.dylib", out / "libmitsuami.dylib")
+        copy(built / "libmitsuami.dylib", out / "libmitsuami.dylib")
     elif sys.platform == "win32":
-        copy(built / "mitsuami_c.dll", out / "mitsuami_c.dll")
-        copy(built / "mitsuami_c.dll.lib", out / "mitsuami_c.lib")
+        copy(built / "mitsuami.dll", out / "mitsuami.dll")
+        copy(built / "mitsuami.dll.lib", out / "mitsuami.lib")
     else:
         real = f"libmitsuami.so.{version()}"
-        copy(built / "libmitsuami_c.so", out / real)
+        copy(built / "libmitsuami.so", out / real)
         link(f"libmitsuami.so.{SOVERSION}", real, out)
         link("libmitsuami.so", f"libmitsuami.so.{SOVERSION}", out)
 
