@@ -432,8 +432,10 @@ impl Gen<'_> {
         name.strip_prefix("Mimi").unwrap_or(name)
     }
 
-    fn is_bits(e: &Enum) -> bool {
-        e.name.ends_with("FlagBits")
+    /// Whether `e` is a flags type's bits, as the registry pairs them
+    /// (`bitvalues=`): `MimiLayoutFlagBits`, `MimiEditorCreateFlagBitsBTV`.
+    fn is_bits(&self, e: &Enum) -> bool {
+        self.r.bitmasks.iter().any(|(_, bits)| *bits == e.name)
     }
 
     /// The C++ type for a C one: an enum's `enum class`, a mask's `Flags`.
@@ -442,7 +444,7 @@ impl Gen<'_> {
             return decl.ty.clone();
         }
         if let Some(e) = self.r.enumeration(&decl.base)
-            && !Self::is_bits(e)
+            && !self.is_bits(e)
         {
             return Self::short(&e.name).to_string();
         }
@@ -488,7 +490,7 @@ impl Gen<'_> {
                         rest = r.to_string();
                     }
                 }
-                if Self::is_bits(e) {
+                if self.is_bits(e) {
                     rest = rest.strip_suffix("_BIT").unwrap_or(&rest).to_string();
                 }
                 // An extension's value in a core enum is written as its
@@ -517,7 +519,7 @@ impl Gen<'_> {
                 let _ = writeln!(body, "    {n} = {c},");
             }
         }
-        if Self::is_bits(e) {
+        if self.is_bits(e) {
             let name = self.name(Self::short(&e.name));
             self.line(format!("enum class {name} : MimiFlags64 {{\n{body}}};"));
             self.line(format!("template <> struct FlagTraits<{name}> {{ static constexpr bool isBitmask = true; }};"));
