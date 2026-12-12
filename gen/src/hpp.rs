@@ -530,7 +530,7 @@ impl Gen<'_> {
         } else {
             let name = self.name(Self::short(&e.name));
             self.line(format!(
-                "enum class {name} : std::underlying_type_t<{}> {{\n{body}}};\n",
+                "enum class {name} : detail::IntegerOf<{}> {{\n{body}}};\n",
                 e.name
             ));
         }
@@ -562,7 +562,7 @@ impl Gen<'_> {
             let _ = writeln!(body, "    {n} = {c},");
         }
         self.out.push_str(&format!(
-            "/** What a call did: `Result::eSuccess` and the positive codes succeeded. */\nenum class Result : std::underlying_type_t<MimiResult> {{\n{body}}};\n\n"
+            "/** What a call did: `Result::eSuccess` and the positive codes succeeded. */\nenum class Result : detail::IntegerOf<MimiResult> {{\n{body}}};\n\n"
         ));
         self.names.insert("Result".into());
     }
@@ -1698,6 +1698,18 @@ const PREAMBLE: &str = r#"/* C++ over mitsuami's C API, as Vulkan-Hpp is to Vulk
 
 namespace mimi {
 
+namespace detail {
+/** The integer type of a C API enum, whether its header declares it an enum or, with its
+    values apart, an integer type (`typedef int32_t MimiNodeKind`). */
+template <class T, bool = std::is_enum_v<T>> struct Integer {
+    using type = std::underlying_type_t<T>;
+};
+template <class T> struct Integer<T, false> {
+    using type = T;
+};
+template <class T> using IntegerOf = typename Integer<T>::type;
+} // namespace detail
+
 template <class Bits> struct FlagTraits {
     static constexpr bool isBitmask = false;
 };
@@ -2145,8 +2157,8 @@ private:
 #if !defined(MIMI_HPP_NO_EXCEPTIONS)
     std::exception_ptr pending_;
 #endif
-    std::unordered_map<MimiNode, std::unordered_map<std::underlying_type_t<MimiStructureType>, detail::Handler>> nodes_;
-    std::unordered_map<std::underlying_type_t<MimiStructureType>, detail::Handler> handlers_;
+    std::unordered_map<MimiNode, std::unordered_map<detail::IntegerOf<MimiStructureType>, detail::Handler>> nodes_;
+    std::unordered_map<detail::IntegerOf<MimiStructureType>, detail::Handler> handlers_;
     std::unordered_map<MimiTimer, std::function<void()>> timers_;
     std::unordered_map<MimiRequest, detail::Handler> requests_;
     std::unordered_map<MimiNode, std::unique_ptr<detail::Callback>> callbacks_;
