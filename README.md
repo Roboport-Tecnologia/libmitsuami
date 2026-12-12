@@ -4,11 +4,14 @@ mitsuami's C API (`mimi*`) as one shared library, packaged for CMake,
 Meson, pkg-config and plain make. The library is the core (mitsuami's
 `mitsuami-ffi`), this platform's extensions (`mitsuami-ffi-platform`:
 `MIMI_ROP_gtk_native` or `MIMI_ROP_qt_native`, `MIMI_ROP_appkit_native`,
-`MIMI_ROP_winui_native` and the GPU surfaces' handles) and, with the
-`extras` feature, `MIMI_ROP_extras` from `mitsuami-extras-ffi`. How to
-use the API, with an example, is in `mitsuami-ffi`'s README
-(`crates/mitsuami-ffi/README.md` in mitsuami), and its design in
-`DESIGN.md` beside it.
+`MIMI_ROP_winui_native` and the GPU surfaces' handles) and
+`MIMI_ROP_extras`, mitsuami-extras' widgets, from `mitsuami-extras-ffi`.
+Extras is built in by default, so an installed `libmitsuami.so.1` always
+holds it. Turned off (`MITSUAMI_EXTRAS=OFF`, `-Dextras=false`, `make
+EXTRAS=0`, Cargo's `--no-default-features`), the library is smaller and
+apps find it missing at run time. How to use the API, with an example,
+is in `mitsuami-ffi`'s README (`crates/mitsuami-ffi/README.md` in
+mitsuami), and its design in `DESIGN.md` beside it.
 
 Building needs Rust (the version in `rust-toolchain.toml`) and a C
 compiler. On Linux, the GTK 4 development files. With `kde`, Qt 6 and
@@ -19,7 +22,7 @@ Kirigami's.
 | | Linux and the BSDs | macOS | Windows |
 |---|---|---|---|
 | Library | `libmitsuami.so.<version>`, with `libmitsuami.so.<major>` and `libmitsuami.so` links | `libmitsuami.<major>.dylib` (install name `@rpath/libmitsuami.<major>.dylib`), with a `libmitsuami.dylib` link | `mitsuami.dll` and `mitsuami.lib` |
-| Headers | `include/mitsuami/mitsuami.h`, `mitsuami_helpers.h`, `mitsuami.hpp` (the `mitsuami++` component), a `mitsuami_rop_<name>.h` per extension (every platform's), and `mitsuami_rop_extras.h` with extras | same | same |
+| Headers | `include/mitsuami/mitsuami.h`, `mitsuami_helpers.h`, `mitsuami.hpp` (the `mitsuami++` component), a `mitsuami_rop_<name>.h` per extension (every platform's), and `mitsuami_rop_extras.h` unless extras is off | same | same |
 | Registry | `share/mitsuami/registry/`: `mimi.xml` and a fragment per extension, for generating bindings | same | same |
 | CMake | `lib/cmake/mitsuami/` | same | same |
 | pkg-config | `lib/pkgconfig/mitsuami.pc` and `mitsuami++.pc` | same | (none) |
@@ -151,7 +154,7 @@ mitsuami_copy_runtime(app)               # puts the DLL next to app on Windows
 Installed:
 
 ```sh
-cmake -S . -B build -DMITSUAMI_EXTRAS=ON
+cmake -S . -B build
 cmake --build build
 cmake --install build --prefix /usr/local
 ```
@@ -161,27 +164,28 @@ find_package(mitsuami 1.0 REQUIRED)
 target_link_libraries(app PRIVATE mitsuami::mitsuami)
 ```
 
-Options are `MITSUAMI_EXTRAS`, `MITSUAMI_KDE` and `MITSUAMI_CARGO_PROFILE`
-(default `release`). `MITSUAMI_REGISTRY_DIR` is the registry's folder. In-tree builds get an rpath to the staged library, so
-the app runs from its build folder.
+Options are `MITSUAMI_EXTRAS` (default `ON`), `MITSUAMI_KDE` and
+`MITSUAMI_CARGO_PROFILE` (default `release`). `MITSUAMI_REGISTRY_DIR` is
+the registry's folder. In-tree builds get an rpath to the staged
+library, so the app runs from its build folder.
 
 ### Meson
 
 ```sh
-meson setup build -Dextras=true
+meson setup build
 meson install -C build
 ```
 
 As a subproject, put a checkout in `subprojects/mitsuami` and ask for
 `dependency('mitsuami')`. The subproject registers itself with
 `meson.override_dependency`. The registry's folder is the dependency's
-`registrydir` variable, as it is `mitsuami.pc`'s. Options are `extras`, `kde` and
-`cargo_profile`. Linux, the BSDs and macOS only for now.
+`registrydir` variable, as it is `mitsuami.pc`'s. Options are `extras` (default `true`),
+`kde` and `cargo_profile`. Linux, the BSDs and macOS only for now.
 
 ### make and pkg-config
 
 ```sh
-make EXTRAS=1
+make
 make install PREFIX=/usr/local           # DESTDIR works too
 cc app.c $(pkg-config --cflags --libs mitsuami)
 ```
@@ -191,7 +195,7 @@ GNU make, on Linux, the BSDs and macOS.
 ## Testing the packaging
 
 ```sh
-tests/build-systems.sh            # and again with --extras
+tests/build-systems.sh            # and again with --no-extras
 ```
 
 It builds and installs the library with make, CMake and Meson into a

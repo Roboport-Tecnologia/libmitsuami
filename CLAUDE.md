@@ -61,7 +61,7 @@ regenerate their headers and registry. Nothing here defines ABI code.
   moves the lock (mitsuami-ffi-platform moves with mitsuami-ffi).
   `c-header` takes mitsuami-ffi from `c-api` too: Cargo can't patch a git URL to another ref of the same URL, so the two must
   agree at the source. `[patch.crates-io]` holds extras' `mitsuami` on
-  `c-api`'s; `cargo tree -i mitsuami --features extras` must show one.
+  `c-api`'s; `cargo tree -i mitsuami` (extras is a default feature) must show one.
 - After touching the packaging, run `tests/build-systems.sh` and
-  `tests/build-systems.sh --extras`.
+  `tests/build-systems.sh --no-extras`.
 - Commits: imperative, plain subjects. Tags are signed.

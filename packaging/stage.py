@@ -2,6 +2,7 @@
 """Builds libmitsuami with Cargo and stages it as C build systems expect it.
 
     stage.py lib OUT [--features F] [--profile P] [--target-dir D]
+        (F is every feature: Cargo's defaults are left off)
         The library, named for its API (the major version): on Linux and
         the BSDs libmitsuami.so.<version> with the libmitsuami.so.<major>
         and libmitsuami.so links, on macOS libmitsuami.<major>.dylib with
@@ -59,7 +60,7 @@ def link(name, target, out):
 def lib(args):
     env = dict(os.environ, CARGO_TARGET_DIR=str(Path(args.target_dir).resolve()))
     cmd = [os.environ.get("CARGO", "cargo"), "build", "--manifest-path", str(ROOT / "Cargo.toml"),
-           "--profile", args.profile]
+           "--profile", args.profile, "--no-default-features"]
     if args.features:
         cmd += ["--features", args.features]
     subprocess.run(cmd, env=env, check=True)

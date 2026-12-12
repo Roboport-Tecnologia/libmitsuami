@@ -1,5 +1,5 @@
 # libmitsuami with plain make, on Linux, the BSDs and macOS:
-#   make [EXTRAS=1] [KDE=1]
+#   make [EXTRAS=0] [KDE=1]
 #   make install [PREFIX=/usr/local] [DESTDIR=...]
 # Cargo builds the library; this names it for C and installs it with its
 # headers, its registry and a pkg-config file. Needs GNU make.
@@ -17,6 +17,8 @@ VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 SOVERSION := $(firstword $(subst ., ,$(VERSION)))
 
 FEATURES :=
+# mitsuami-extras' widgets (MIMI_ROP_extras), unless EXTRAS=0.
+EXTRAS ?= 1
 ifeq ($(EXTRAS),1)
 FEATURES += extras
 endif
@@ -54,7 +56,7 @@ all: cargo $(STAGE)/mitsuami.pc $(STAGE)/mitsuami++.pc
 # Cargo decides what's stale, so it runs every time.
 cargo:
 	CARGO_TARGET_DIR=$(CARGO_DIR) $(CARGO) build --profile $(PROFILE) \
-		--features "$(subst $(space),$(comma),$(strip $(FEATURES)))"
+		--no-default-features --features "$(subst $(space),$(comma),$(strip $(FEATURES)))"
 	@mkdir -p $(STAGE)/lib $(STAGE)/include $(STAGE)/share/mitsuami
 	cp -p $(BUILT)/$(CARGO_LIB) $(STAGE)/lib/$(LIB)
 	$(call make_links,$(STAGE)/lib)

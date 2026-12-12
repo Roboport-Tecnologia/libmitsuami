@@ -17,7 +17,12 @@ name = "mitsuami"
 crate-type = ["cdylib"]
 
 [features]
-# mitsuami-extras' widgets too (MIMI_ROP_extras): an extension has to be in
+# libmitsuami is the core, the platform extensions and extras: built with
+# its defaults, libmitsuami.so.1 always holds MIMI_ROP_extras, so an app can
+# count on it. Leaving it out (--no-default-features) makes a smaller
+# library, which apps find without it at run time.
+default = ["extras"]
+# mitsuami-extras' widgets (MIMI_ROP_extras): an extension has to be in
 # mitsuami's library, as two copies of mitsuami in one process would be two
 # cores.
 extras = ["dep:mitsuami-extras-ffi"]

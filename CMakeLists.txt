@@ -7,7 +7,7 @@ file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" _cargo_toml)
 string(REGEX MATCH "\nversion = \"([0-9.]+)\"" _ "${_cargo_toml}")
 project(mitsuami VERSION "${CMAKE_MATCH_1}" LANGUAGES C)
 
-option(MITSUAMI_EXTRAS "mitsuami-extras widgets too, in the same library" OFF)
+option(MITSUAMI_EXTRAS "mitsuami-extras widgets (MIMI_ROP_extras), in the same library" ON)
 option(MITSUAMI_KDE "Qt Quick and Kirigami instead of GTK 4 on Linux" OFF)
 set(MITSUAMI_CARGO_PROFILE "release" CACHE STRING "The Cargo profile to build the library with")
 
@@ -91,7 +91,7 @@ endif()
 add_custom_target(mitsuami_cargo ALL
   COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${_cargo_dir}"
           "${CARGO}" build --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
-          --profile "${MITSUAMI_CARGO_PROFILE}" --features "${_features}"
+          --profile "${MITSUAMI_CARGO_PROFILE}" --no-default-features --features "${_features}"
   ${_copy_lib}
   ${_copy_files}
   BYPRODUCTS "${_stage}/lib/${_lib_name}" ${_byproducts}

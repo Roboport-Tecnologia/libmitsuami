@@ -5,15 +5,17 @@
 # (pkg-config, subproject) and make (pkg-config). Builds the counter in
 # examples/counter each way it's written too, and runs the wrappers' tests.
 #
-#   tests/build-systems.sh [--extras] [scratch folder]
+#   tests/build-systems.sh [--no-extras] [scratch folder]
+#
+# The library holds extras unless --no-extras, as it's built by default.
 #
 # Linux and macOS. The scratch folder defaults to a new temporary one.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-extras=0
-if [ "${1:-}" = --extras ]; then
-    extras=1
+extras=1
+if [ "${1:-}" = --no-extras ]; then
+    extras=0
     shift
 fi
 work=${1:-$(mktemp -d)}
