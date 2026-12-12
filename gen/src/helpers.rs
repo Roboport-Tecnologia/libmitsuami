@@ -501,6 +501,9 @@ static inline MimiResult {textf}(MimiNode node, MimiTextProperty property, const
     char small[256];
     va_list args;
     va_start(args, format);
+    /* Bounded by the buffer's size: the analyzer flags every vsnprintf in C11 for Annex K's
+       vsnprintf_s, which glibc and macOS don't have. */
+    // NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
     int length = vsnprintf(small, sizeof small, format, args);
     va_end(args);
     if (length < 0)
@@ -511,6 +514,7 @@ static inline MimiResult {textf}(MimiNode node, MimiTextProperty property, const
     if (!text)
         return MIMI_ERROR_RUNTIME_FAILURE;
     va_start(args, format);
+    // NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
     vsnprintf(text, (size_t)length + 1, format, args);
     va_end(args);
     MimiResult result = mimiSetTextProperty(node, property, text);
