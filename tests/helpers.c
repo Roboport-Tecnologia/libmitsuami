@@ -65,10 +65,22 @@ static void build(Test* test) {
   CHECK(test, MIMI_SUCCEEDED(mimiSetMenu(button, MIMI_MENU_TARGET_CONTEXT_MENU,
                                          5, items)));
 
-  MimiTimerCreateInfo timer = {.type = MIMI_TYPE_TIMER_CREATE_INFO,
-                               .intervalMilliseconds = 50};
-  MimiTimer made;
-  CHECK(test, MIMI_SUCCEEDED(mimiCreateTimer(test->instance, &timer, &made)));
+  /* One layout field at a time. */
+  CHECK(test, MIMI_SUCCEEDED(mimiSetGrow(scroll, 2)));
+  CHECK(test, MIMI_SUCCEEDED(mimiSetHidden(label, MIMI_TRUE)));
+  CHECK(test, MIMI_SUCCEEDED(mimiSetHidden(label, MIMI_FALSE)));
+
+  /* A sidebar's sections, as literals. */
+  MimiNode sidebar = mimiSidebar(window);
+  CHECK(test, sidebar != MIMI_NULL_HANDLE);
+  MimiSidebarItem controls[] = {MIMI_SIDEBAR_ITEM("Button", .icon = "button"),
+                                MIMI_SIDEBAR_ITEM("Switch")};
+  MimiSidebarSection sections[] = {
+      MIMI_SIDEBAR_SECTION("Controls", controls, 2)};
+  CHECK(test, MIMI_SUCCEEDED(mimiSetSidebarSections(sidebar, 1, sections)));
+
+  /* The timer that ends the test, by its constructor. */
+  CHECK(test, mimiTimer(test->instance, 50) != MIMI_NULL_HANDLE);
 }
 
 static void on_event(const MimiEventDataBaseHeader* event, void* userData) {

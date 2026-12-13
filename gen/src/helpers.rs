@@ -33,6 +33,7 @@ impl Gen<'_> {
         g.layout();
         g.constructors();
         g.setters();
+        g.layout_setters();
         g.events();
         g.two_call();
         g.menus();
@@ -302,6 +303,35 @@ impl Gen<'_> {
                 ));
             }
         }
+        // The core's create calls that make a handle that isn't a node (a
+        // timer): a constructor each too, the instance first.
+        let handles: Vec<Command> = self
+            .registry
+            .commands
+            .iter()
+            .filter(|c| {
+                c.core
+                    && c.name.starts_with("mimiCreate")
+                    && c.params.len() == 3
+                    && c.params[0].base == "MimiInstance"
+                    && c.params[2].pointer()
+                    && c.params[2].base != "MimiNode"
+                    && c.params[2].base != "MimiInstance"
+                    && self.registry.structure(&c.params[1].base).is_some()
+            })
+            .cloned()
+            .collect();
+        for command in &handles {
+            let info = create_info(self.registry, command);
+            let args = args_name(command, false);
+            self.create_function(command, &info, false, &args, &layout, false);
+            let made = command.name.strip_prefix("mimiCreate").expect("checked");
+            let name = self.name(&format!("mimi{made}"));
+            let first = command.params[0].name.as_str();
+            self.line(format!(
+                "#define {name}(...) {args}With_(({args}){{.{first} = __VA_ARGS__}})"
+            ));
+        }
         self.line("");
     }
 
@@ -333,12 +363,25 @@ impl Gen<'_> {
         } else {
             fields.push(anchor.clone());
         }
-        let string = info
-            .members
-            .iter()
-            .find(|m| m.string())
-            .filter(|_| has_text)
-            .cloned();
+        // Second, by position: a node's text or a window's title (its first
+        // string); for a handle that isn't a node (a timer), its first field
+        // it must be given that isn't its flags (the interval).
+        let string = if command.params[2].base == "MimiNode" {
+            info.members
+                .iter()
+                .find(|m| m.string())
+                .filter(|_| has_text)
+                .cloned()
+        } else {
+            info.members
+                .iter()
+                .find(|m| {
+                    !m.optional
+                        && !OWN.contains(&m.name.as_str())
+                        && self.registry.bits_of(&m.base).is_none()
+                })
+                .cloned()
+        };
         fields.extend(string.clone());
         for m in &info.members {
             let lifted = m.name == "parent" || Some(&m.name) == string.as_ref().map(|s| &s.name);
@@ -493,7 +536,9 @@ impl Gen<'_> {
         self.line(format!(
             "
 /* A text property, printf-formatted: mimiSetTextf(label, MIMI_TEXT_PROPERTY_TEXT, \"Clicked %u times\", n). */
-#if defined(__GNUC__)
+#if defined(__MINGW_PRINTF_FORMAT)
+__attribute__((format(__MINGW_PRINTF_FORMAT, 3, 4)))
+#elif defined(__GNUC__)
 __attribute__((format(printf, 3, 4)))
 #endif
 static inline MimiResult {textf}(MimiNode node, MimiTextProperty property, const char *format, ...)
@@ -644,6 +689,44 @@ static inline MimiResult {textf}(MimiNode node, MimiTextProperty property, const
         self.line("");
     }
 
+    /// A setter per layout field that has a mask bit of its own:
+    /// `mimiSetHidden(node, MIMI_TRUE)`, `mimiSetGrow(node, 1)`. Fields that
+    /// share a bit (`position` and `inset`, a grid's tracks and their count)
+    /// have none: setting one would set the other to zero.
+    fn layout_setters(&mut self) {
+        let layout = self
+            .registry
+            .structure("MimiLayoutInfo")
+            .expect("MimiLayoutInfo")
+            .clone();
+        let ty = layout
+            .type_value()
+            .expect("MIMI_TYPE_LAYOUT_INFO")
+            .to_string();
+        let members = self.layout_members();
+        self.line(
+            "/* Layout one field at a time, as mimiSetLayout with that field alone in its mask:",
+        );
+        self.line("       mimiSetHidden(details, MIMI_TRUE); mimiSetGrow(list, 1); */\n");
+        for (m, bit) in &members {
+            if members.iter().filter(|(_, b)| b == bit).count() > 1 {
+                continue;
+            }
+            let short = format!("{}{}", m.name[..1].to_ascii_uppercase(), &m.name[1..]);
+            let mut name = format!("mimiSet{short}");
+            if self.registry.declares(&name) || self.names.contains(&name) {
+                name = format!("mimiSetLayout{short}");
+            }
+            let name = self.name(&name);
+            let decl = m.declare("value");
+            self.line(format!(
+                "static inline MimiResult {name}(MimiNode node, {decl})\n{{\n    MimiLayoutInfo layout = {{.type = {ty}, .mask = {bit}}};\n    layout.{0} = value;\n    return mimiSetLayout(node, &layout);\n}}",
+                m.name
+            ));
+        }
+        self.line("");
+    }
+
     fn menus(&mut self) {
         let ty = self
             .registry
@@ -672,6 +755,31 @@ static inline MimiResult {textf}(MimiNode node, MimiTextProperty property, const
 #define MIMI_MENU_SUBMENU(...) ((MimiMenuItem){{.type = {ty}, .kind = MIMI_MENU_ITEM_KIND_SUBMENU_BEGIN, .title = __VA_ARGS__}})
 #define MIMI_MENU_SUBMENU_END ((MimiMenuItem){{.type = {ty}, .kind = MIMI_MENU_ITEM_KIND_SUBMENU_END}})"
         ));
+        // A sidebar's items and sections, as menu items are.
+        let item = self
+            .registry
+            .structure("MimiSidebarItem")
+            .and_then(Struct::type_value)
+            .map(str::to_string);
+        let section = self
+            .registry
+            .structure("MimiSidebarSection")
+            .and_then(Struct::type_value)
+            .map(str::to_string);
+        if let (Some(item), Some(section)) = (item, section) {
+            self.name("MIMI_SIDEBAR_ITEM");
+            self.name("MIMI_SIDEBAR_SECTION");
+            self.line(format!(
+                "
+/* A sidebar's items and sections, for mimiSetSidebarSections: an item by its title, then any
+   other field by name; a section by its title and its items' array and count.
+       MimiSidebarItem controls[] = {{MIMI_SIDEBAR_ITEM(\"Button\", .icon = \"button\"), ...}};
+       MimiSidebarSection sections[] = {{MIMI_SIDEBAR_SECTION(\"Controls\", controls, 2)}}; */
+#define MIMI_SIDEBAR_ITEM(...) ((MimiSidebarItem){{.type = {item}, .title = __VA_ARGS__}})
+#define MIMI_SIDEBAR_SECTION(title_, items_, count_) \\
+    ((MimiSidebarSection){{.type = {section}, .title = (title_), .itemCount = (count_), .items = (items_)}})"
+            ));
+        }
     }
 }
 

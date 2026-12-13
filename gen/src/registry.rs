@@ -32,6 +32,8 @@ pub struct Decl {
     /// A path, or paths: in the platform's own encoding (on Unix its bytes,
     /// on Windows WTF-8), not necessarily UTF-8.
     pub path: bool,
+    /// It may be left out: NULL, zero.
+    pub optional: bool,
 }
 
 impl Decl {
@@ -447,6 +449,7 @@ fn decl(node: roxmltree::Node) -> Decl {
         kinds: node.attribute("kinds").map(|k| list(Some(k))),
         kind: node.attribute("kind").map(str::to_string),
         path: node.attribute("path") == Some("true"),
+        optional: node.attribute("optional") == Some("true"),
     }
 }
 
