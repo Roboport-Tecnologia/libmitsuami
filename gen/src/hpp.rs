@@ -515,9 +515,15 @@ impl Gen<'_> {
             }
             prefix = first[..end].to_string();
         } else if let Some(n) = names.first() {
+            // The type's name without its tag and its FlagBits:
+            // MimiRowsCreateFlagBits, MimiFooCreateFlagBitsACME → MIMI_FOO_CREATE_.
+            let mut base = Self::short(&e.name);
+            for tag in &self.r.tags {
+                base = base.strip_suffix(tag.as_str()).unwrap_or(base);
+            }
             let own = format!(
                 "MIMI_{}_",
-                crate::registry::screaming(Self::short(&e.name).trim_end_matches("FlagBits"))
+                crate::registry::screaming(base.trim_end_matches("FlagBits"))
             );
             if n.starts_with(&own) {
                 prefix = own;
