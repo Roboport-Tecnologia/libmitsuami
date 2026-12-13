@@ -1055,7 +1055,72 @@ impl Gen<'_> {
             }
             self.node_method(&mut out, c);
         }
+        self.target_methods(&mut out, kind);
         out
+    }
+
+    /// A call whose node is followed by an enum whose values say the kinds
+    /// that take each (`mimiSetMenu`'s `MimiMenuTarget`): a method per value,
+    /// on the classes of its kinds, named for its verb and the value
+    /// (`setContextMenu` on every node, `setButtonMenu` on a menu button's
+    /// and a split button's) and taking the call's other parameters. A
+    /// value no kind takes (`kinds=""`) has none.
+    fn target_methods(&self, out: &mut String, kind: &str) {
+        for c in self
+            .r
+            .commands
+            .iter()
+            // The property families have a setter per property already.
+            .filter(|c| {
+                c.core
+                    && c.answer.is_none()
+                    && c.ret == "MimiResult"
+                    && !c.name.ends_with("Property")
+            })
+        {
+            let [node, target, rest @ ..] = c.params.as_slice() else {
+                continue;
+            };
+            if node.base != "MimiNode" || node.pointer() || target.pointer() {
+                continue;
+            }
+            let Some(e) = self
+                .r
+                .enumeration(&target.base)
+                .filter(|e| !self.is_bits(e))
+            else {
+                continue;
+            };
+            if e.values.iter().all(|v| v.kinds.is_none()) {
+                continue;
+            }
+            let name = c.name.strip_prefix("mimi").expect("mimi…");
+            let verb_end = name[1..]
+                .find(char::is_uppercase)
+                .map_or(name.len(), |i| i + 1);
+            let verb = name[..verb_end].to_ascii_lowercase();
+            for (value, (cpp_name, c_name)) in e.values.iter().zip(self.value_names(e)) {
+                let Some(kinds) = &value.kinds else { continue };
+                let all = kinds.iter().any(|k| k == "all");
+                if (kind == "all") != all || (!all && !kinds.iter().any(|k| k == kind)) {
+                    continue;
+                }
+                let method = format!("{verb}{}", cpp_name.strip_prefix('e').unwrap_or(&cpp_name));
+                let (decls, args) = self.cpp_params(rest);
+                let args = ["handle()".to_string(), c_name.clone()]
+                    .into_iter()
+                    .chain(args)
+                    .collect::<Vec<_>>();
+                let _ = writeln!(
+                    out,
+                    "    /** `{cmd}` with `{c_name}`. */\n    Result {method}({decls}) const {{ return detail::check({cmd}({args}), \"{cmd}\"); }}",
+                    cmd = c.name,
+                    decls = decls.join(", "),
+                    args = args.join(", ")
+                );
+                self.overloads(out, &method, rest);
+            }
+        }
     }
 
     fn node_method(&self, out: &mut String, c: &crate::registry::Command) {

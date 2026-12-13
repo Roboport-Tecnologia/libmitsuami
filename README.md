@@ -228,7 +228,10 @@ return app.run();
   `isNodeValid()`. A getter gives its value (a yes or no as a `bool`),
   an array also takes a vector, and a node a `mimi::Node`. A node a call
   always makes of one kind has that kind's class:
-  `scrollView.content()` is a `mimi::Container`.
+  `scrollView.content()` is a `mimi::Container`. A call that takes an enum
+  whose values each name their kinds has a method per value on those kinds'
+  classes: `menuButton.setButtonMenu(items)` on menu and split buttons,
+  `node.setContextMenu(items)` on any (`mimiSetMenu`'s `MimiMenuTarget`).
 - `enum class` for enums, each value after an `e` as in Vulkan-Hpp
   (`mimi::Spacing::eMd`, `mimi::Result::eSuccess`), so platform macros
   such as X11's `Success` and `None` can't meet them; `mimi::Flags` for

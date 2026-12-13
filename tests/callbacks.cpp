@@ -9,6 +9,21 @@
 #include <mitsuami/mitsuami.hpp>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+// Whether T has a setButtonMenu(items): the per-target menu methods are on
+// the classes of the kinds the registry says take that target.
+template <class T, class = void>
+struct HasButtonMenu : std::false_type {};
+template <class T>
+struct HasButtonMenu<T, std::void_t<decltype(std::declval<T>().setButtonMenu(
+                            std::vector<MimiMenuItem>()))>> : std::true_type {};
+static_assert(HasButtonMenu<mimi::MenuButton>::value, "a menu button's menu");
+static_assert(HasButtonMenu<mimi::SplitButton>::value, "a split button's");
+static_assert(!HasButtonMenu<mimi::Text>::value, "a text has no button menu");
+static_assert(!HasButtonMenu<mimi::Node>::value, "nor does any node");
 
 static int failed = 0;
 #define CHECK(what)                                                    \
@@ -45,6 +60,17 @@ static void built() {
     CHECK(list.setRowFiles({1, 2}, {std::filesystem::temp_directory_path(),
                                     std::filesystem::path("/")}) ==
           mimi::Result::eSuccess);
+    // A menu per target, as the registry's kinds= on each says: a button
+    // menu on a menu button, a context menu on any node.
+    std::vector<MimiMenuItem> items(1);
+    items[0].type = MIMI_TYPE_MENU_ITEM;
+    items[0].kind = MIMI_MENU_ITEM_KIND_ITEM;
+    items[0].id = 1;
+    items[0].title = "Open";
+    auto menuButton = column.addMenuButton("Menu");
+    CHECK(menuButton.setButtonMenu(items) == mimi::Result::eSuccess);
+    menuButton.destroy();  // the column's children are counted below
+    CHECK(list.setContextMenu(items) == mimi::Result::eSuccess);
     auto icon = column.add<mimi::FileIcon>();
     icon.setLabel("Temporary files");
     CHECK(icon.setFile(std::filesystem::temp_directory_path()) ==
