@@ -22,6 +22,14 @@ typedef struct Test {
     }                                                              \
   } while (0)
 
+static void build_row(MimiNode list, MimiNode row, MimiRowKey key,
+                      void* userData) {
+  (void)list;
+  (void)key;
+  (void)userData;
+  mimiText(row, "Row");
+}
+
 static void build(Test* test) {
   MimiNode window = mimiWindow(test->instance, "Helpers", .size = {320, 0},
                                .sizing = MIMI_WINDOW_SIZING_FIT_CONTENT_HEIGHT);
@@ -64,6 +72,16 @@ static void build(Test* test) {
                           MIMI_MENU_SUBMENU_END};
   CHECK(test, MIMI_SUCCEEDED(mimiSetMenu(button, MIMI_MENU_TARGET_CONTEXT_MENU,
                                          5, items)));
+
+  /* A two-call getter in one: a list's selection. */
+  MimiNode list = mimiList(row, .pfnBuildRow = build_row);
+  MimiRowKey keys[] = {1, 2, 3};
+  CHECK(test, MIMI_SUCCEEDED(mimiSetRows(list, 3, keys)));
+  CHECK(test, MIMI_SUCCEEDED(mimiSetRowSelection(list, 1, &keys[1])));
+  uint32_t selected = 0;
+  MimiRowKey* selection = mimiGetRowSelectionAlloc(list, &selected);
+  CHECK(test, selection && selected == 1 && selection[0] == 2);
+  free(selection);
 
   /* One layout field at a time. */
   CHECK(test, MIMI_SUCCEEDED(mimiSetGrow(scroll, 2)));

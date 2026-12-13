@@ -38,6 +38,9 @@ static void built() {
         mimi::ListCreateInfo(), mimi::Layout().grow(1));
     CHECK(list);
     CHECK(list.setRows({1, 2, 3}) == mimi::Result::eSuccess);
+    // Its selection, set and read back.
+    CHECK(list.setRowSelection({2}) == mimi::Result::eSuccess);
+    CHECK(list.rowSelection() == std::vector<MimiRowKey>{2});
     // Paths as std::filesystem::path: a row's file, a file icon's.
     CHECK(list.setRowFiles({1, 2}, {std::filesystem::temp_directory_path(),
                                     std::filesystem::path("/")}) ==
@@ -88,6 +91,11 @@ static void built() {
         mimi::DrawnCreateInfo().setSize({64, 64}));
     CHECK(drawn);
     CHECK(drawn.redraw() == mimi::Result::eSuccess);
+    // A node is valid until it's destroyed, and asking says nothing.
+    auto gone = column.addText("Gone soon");
+    CHECK(gone.isNodeValid());
+    gone.destroy();
+    CHECK(!gone.isNodeValid());
 
     // What every node has: its parent, children and kind.
     CHECK(list.parent() == column);

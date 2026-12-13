@@ -319,6 +319,10 @@ namespace mimi {{
             if first.made.as_deref() != Some(own.as_str()) {
                 continue;
             }
+            // Only calls that return a result are wrapped as methods.
+            if c.ret != "MimiResult" {
+                continue;
+            }
             let mut method = c.name.strip_prefix("mimi").expect("mimi…").to_string();
             for tag in &self.r.tags {
                 if let Some(m) = method.strip_suffix(tag.as_str()) {
@@ -1009,6 +1013,21 @@ impl Gen<'_> {
     fn node_method(&self, out: &mut String, c: &crate::registry::Command) {
         let rest = &c.params[1..];
         let name = c.name.strip_prefix("mimi").expect("mimi…");
+        // A call that answers yes or no (mimiIsNodeValid): a bool method. One
+        // that returns some other value isn't wrapped: only results are
+        // checked and thrown.
+        if c.ret == "MimiBool32" && rest.is_empty() {
+            let method = name[..1].to_ascii_lowercase() + &name[1..];
+            let _ = writeln!(
+                out,
+                "    /** `{0}`. */\n    bool {method}() const {{ return {0}(handle()) != MIMI_FALSE; }}",
+                c.name
+            );
+            return;
+        }
+        if c.ret != "MimiResult" {
+            return;
+        }
         // The two-call idiom: the array, as a vector.
         if let Some(cap) = rest.iter().position(|p| p.name.ends_with("CapacityInput")) {
             if cap + 3 != rest.len() {
