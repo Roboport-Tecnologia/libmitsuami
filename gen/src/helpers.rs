@@ -383,14 +383,25 @@ impl Gen<'_> {
                 .cloned()
         };
         fields.extend(string.clone());
+        // Then the rest, its flags last: a create info's flags come right
+        // after `next`, and taken in order they'd sit where a positional
+        // userData goes (mimiButton(column, "Save", app)). Named, they go
+        // anywhere: .flags = MIMI_…_BIT.
+        let mut flags = Vec::new();
         for m in &info.members {
             let lifted = m.name == "parent" || Some(&m.name) == string.as_ref().map(|s| &s.name);
             let dropped =
                 OWN.contains(&m.name.as_str()) || m.name == "kind" || (m.string() && !has_text);
-            if !lifted && !dropped {
+            if lifted || dropped {
+                continue;
+            }
+            if self.registry.bits_of(&m.base).is_some() {
+                flags.push(m.clone());
+            } else {
                 fields.push(m.clone());
             }
         }
+        fields.extend(flags);
         // Out parameters after the first: where to put them.
         for out in &outs[1..] {
             fields.push((*out).clone());
