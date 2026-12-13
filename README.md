@@ -124,9 +124,9 @@ mimi::App app{{.id = "com.example.Counter", .name = "Counter"}};
 unsigned clicks = 0;
 app.onReady([&] {
     auto window = app.window({.title = "Counter", .size = {320, 0}});
-    auto column = window.add<mimi::Container>(mimi::Layout{}.gap(mimi::Spacing::eMd));
-    auto label = column.add<mimi::Text>("Not clicked yet");
-    column.add<mimi::Button>("Click me").onClicked([&clicks, label] {
+    auto column = window.addColumn(mimi::Layout{}.gap(mimi::Spacing::eMd));
+    auto label = column.addText("Not clicked yet");
+    column.addButton("Click me").onClicked([&clicks, label] {
         label.setText("Clicked " + std::to_string(++clicks) + " times");
     });
 });
@@ -140,7 +140,12 @@ return app.run();
 - A class per kind of node (`mimi::Button`, `mimi::ScrollView`…), with
   that kind's setters and events only, so a property its kind doesn't take
   doesn't compile. Nodes are handles that own nothing, copied freely.
-  `parent.add<T>(...)` makes one.
+  A node that holds children has a method per kind it can make in it:
+  `column.addButton("Save")`, `window.addColumn(layout)`, `row.addList(f)`,
+  and `addRow` and `addColumn`, as the C helpers' `mimiRow` and
+  `mimiColumn`. A leaf has none, so `button.addText(...)` doesn't compile.
+  `node.add<T>(...)` makes any kind, an extension's class too, and in a
+  node whose kind is known only when it runs.
 - The calls that take a node are methods of the kinds that take them, as
   the registry says (`kinds=`): `list.setRows({1, 2, 3})`,
   `tree.setTreeRoots(...)`, `window.centerWindow()`, and on every node
@@ -168,10 +173,10 @@ return app.run();
   node is destroyed:
 
   ```cpp
-  auto list = column.add<mimi::List>([](mimi::Node row, MimiRowKey key) {
+  auto list = column.addList([](mimi::Node row, MimiRowKey key) {
       row.add<mimi::Text>("Row " + std::to_string(key));
   });
-  auto drawn = column.add<mimi::Drawn>([color](mimi::Canvas canvas, MimiExtent2Df size) {
+  auto drawn = column.addDrawn([color](mimi::Canvas canvas, MimiExtent2Df size) {
       canvas.drawRect({{0, 0}, {size.width, size.height}}, 4, color, 0);
   }, mimi::DrawnCreateInfo().setSize({64, 64}));
   ```

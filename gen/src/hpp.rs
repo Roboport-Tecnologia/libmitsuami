@@ -17,6 +17,8 @@ pub fn generate_all(registry: &Registry) -> Vec<(String, String)> {
         r: registry,
         out: String::new(),
         names: BTreeSet::new(),
+        adders: (Vec::new(), String::new()),
+        made_in_parent: Vec::new(),
     };
     let mut files = vec![("mitsuami.hpp".to_string(), g.core())];
     for extension in &registry.extensions {
@@ -421,6 +423,11 @@ struct Gen<'r> {
     out: String,
     /// The names declared in `mimi::`, which mustn't meet.
     names: BTreeSet<String>,
+    /// The kinds that hold children, and the methods that make a child in
+    /// one (`addButton`), for their classes.
+    adders: (Vec<String>, String),
+    /// The classes of the kinds made in a parent (what `addButton` makes).
+    made_in_parent: Vec<String>,
 }
 
 /// What the fixed parts of the header declare.
@@ -850,6 +857,58 @@ impl Gen<'_> {
         self.out
             .push_str(&format!("{NODE_CLASS_HEAD}{node}{NODE_CLASS_TAIL}"));
 
+        // Every kind's class, declared before any is defined: a class that holds
+        // children makes the others (addButton).
+        let class_of = |k: &str| camel(k.strip_prefix("MIMI_NODE_KIND_").expect("MIMI_NODE_KIND_"));
+        for kind in &kinds {
+            self.line(format!("class {};", class_of(&kind.name)));
+        }
+        self.line("");
+        // The kinds that hold children: what the `parent` of the calls that put
+        // a node in another takes (kinds=, from the core's own table).
+        let mut holders: Vec<String> = Vec::new();
+        for c in self.r.commands.iter().filter(|c| c.core) {
+            for p in c
+                .params
+                .iter()
+                .filter(|p| p.name == "parent" && p.base == "MimiNode" && !p.pointer())
+            {
+                for k in p.kinds.iter().flatten().filter(|k| *k != "all") {
+                    if !holders.contains(k) {
+                        holders.push(k.clone());
+                    }
+                }
+            }
+        }
+        // The kinds a node is made of in its parent: by mimiCreateNode, or by a
+        // create call whose create info has a parent.
+        let made_in_parent: Vec<String> = kinds
+            .iter()
+            .filter(|k| match k.create.as_deref() {
+                Some("mimiCreateNode") => true,
+                Some(c) if c != "extension" => self
+                    .r
+                    .command(c)
+                    .and_then(|c| c.params.get(1))
+                    .and_then(|p| self.r.structure(&p.base))
+                    .is_some_and(|s| s.member("parent").is_some()),
+                _ => false,
+            })
+            .map(|k| class_of(&k.name))
+            .collect();
+        let mut adders = String::new();
+        for class in &made_in_parent {
+            let _ = writeln!(
+                adders,
+                "    /** Makes a `{class}` last in this node: `add<{class}>(...)`. */\n    template <class... Args> {class} add{class}(Args &&...args) const;"
+            );
+        }
+        adders.push_str(
+            "    /** Makes a container laid out as a row, last in this node. */\n    Container addRow(Layout layout = Layout()) const;\n    /** Makes a container laid out as a column (a container's default), last in this node. */\n    Container addColumn(const Layout &layout = Layout()) const;\n",
+        );
+        self.adders = (holders, adders);
+        self.made_in_parent = made_in_parent;
+
         for kind in &kinds {
             let class = self.name(&camel(
                 kind.name
@@ -867,6 +926,9 @@ impl Gen<'_> {
                 "    {class}() = default;\n    {class}(App &app, MimiNode node) : Node(app, node) {{}}"
             );
             self.create(&mut body, kind, &class);
+            if self.adders.0.contains(&kind.name) {
+                body.push_str(&self.adders.1);
+            }
             body.push_str(&self.node_methods(&kind.name));
             for s in setters
                 .iter()
@@ -885,6 +947,23 @@ impl Gen<'_> {
                 kind.name
             ));
         }
+        // A row and a column, once Container is complete.
+        for holder in self.adders.0.clone() {
+            let class = camel(
+                holder
+                    .strip_prefix("MIMI_NODE_KIND_")
+                    .expect("MIMI_NODE_KIND_"),
+            );
+            self.line(format!(
+                "inline Container {class}::addRow(Layout layout) const {{ return add<Container>(layout.direction(LayoutDirection::eRow)); }}\ninline Container {class}::addColumn(const Layout &layout) const {{ return add<Container>(layout); }}"
+            ));
+            for made in self.made_in_parent.clone() {
+                self.line(format!(
+                    "template <class... Args> {made} {class}::add{made}(Args &&...args) const {{ return add<{made}>(std::forward<Args>(args)...); }}"
+                ));
+            }
+        }
+        self.line("");
     }
 
     /// The calls that take a node first, as methods of the classes of the
@@ -1774,9 +1853,9 @@ const PREAMBLE: &str = r#"/* C++ over mitsuami's C API, as Vulkan-Hpp is to Vulk
        mimi::App app{{.id = "com.example.Counter", .name = "Counter"}};
        app.onReady([&] {
            auto window = app.window({.title = "Counter", .size = {320, 0}});
-           auto column = window.add<mimi::Container>(mimi::Layout{}.gap(mimi::Spacing::eMd));
-           auto label = column.add<mimi::Text>("Not clicked yet");
-           column.add<mimi::Button>("Click me").onClicked([&clicks, label] {
+           auto column = window.addColumn(mimi::Layout{}.gap(mimi::Spacing::eMd));
+           auto label = column.addText("Not clicked yet");
+           column.addButton("Click me").onClicked([&clicks, label] {
                label.setText("Clicked " + std::to_string(++clicks) + " times");
            });
        });

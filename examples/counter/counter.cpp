@@ -10,10 +10,10 @@ int main() {
     auto window = app.window({.title = "Counter",
                               .size = {320, 0},
                               .sizing = mimi::WindowSizing::eFitContentHeight});
-    auto column = window.add<mimi::Container>(
+    auto column = window.addColumn(
         mimi::Layout{}.gap(mimi::Spacing::eMd).padding(mimi::Spacing::eLg));
-    auto label = column.add<mimi::Text>("Not clicked yet");
-    column.add<mimi::Button>("Click me").onClicked([&clicks, label] {
+    auto label = column.addText("Not clicked yet");
+    column.addButton("Click me").onClicked([&clicks, label] {
       label.setText("Clicked " + std::to_string(++clicks) + " times");
     });
   });
