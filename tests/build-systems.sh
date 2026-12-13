@@ -185,7 +185,7 @@ if [ $windows = 0 ]; then
     # too. extras' tests only with extras.
     if command -v clang-tidy >/dev/null; then
         tidy_c="examples/hello/hello.c examples/counter/counter.c examples/counter/counter_helpers.c tests/helpers.c"
-        tidy_cpp="examples/counter/counter.cpp tests/cxx17.cpp tests/requests.cpp tests/callbacks.cpp tests/embedded.cpp"
+        tidy_cpp="examples/counter/counter.cpp tests/cxx17.cpp tests/requests.cpp tests/callbacks.cpp tests/embedded.cpp tests/paths.cpp"
         if [ $extras = 1 ]; then
             tidy_c="$tidy_c tests/extras_helpers.c"
             tidy_cpp="$tidy_cpp tests/extras.cpp"
@@ -217,7 +217,9 @@ if [ $windows = 0 ]; then
         $(pc --cflags --libs mitsuami++) || fail "tests/callbacks.cpp doesn't build"
     ${CXX:-c++} -std=c++17 $strict -o "$work/make/example/embedded" "$root/tests/embedded.cpp" \
         $(pc --cflags --libs mitsuami++) || fail "tests/embedded.cpp doesn't build"
-    wrapper_tests="helpers cxx17 requests callbacks embedded"
+    ${CXX:-c++} -std=c++17 $strict -o "$work/make/example/paths" "$root/tests/paths.cpp" \
+        $(pc --cflags --libs mitsuami++) || fail "tests/paths.cpp doesn't build"
+    wrapper_tests="helpers cxx17 requests callbacks embedded paths"
     if [ $extras = 1 ]; then
         ${CC:-cc} -std=c99 $strict -o "$work/make/example/extras_helpers" "$root/tests/extras_helpers.c" \
             $(pc --cflags --libs mitsuami) || fail "tests/extras_helpers.c doesn't build"
@@ -309,7 +311,8 @@ if [ $windows = 1 ]; then
     msvc requests -std:c++20 $cxx "$(cygpath -m "$root/tests/requests.cpp")"
     msvc callbacks -std:c++17 $cxx "$(cygpath -m "$root/tests/callbacks.cpp")"
     msvc embedded -std:c++17 $cxx "$(cygpath -m "$root/tests/embedded.cpp")"
-    wrapper_tests="helpers cxx17 requests callbacks embedded"
+    msvc paths -std:c++17 $cxx "$(cygpath -m "$root/tests/paths.cpp")"
+    wrapper_tests="helpers cxx17 requests callbacks embedded paths"
     if [ $extras = 1 ]; then
         msvc extras_helpers -std:c11 "$(cygpath -m "$root/tests/extras_helpers.c")"
         msvc extras -std:c++17 $cxx "$(cygpath -m "$root/tests/extras.cpp")"

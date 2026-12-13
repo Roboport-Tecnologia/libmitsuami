@@ -145,6 +145,7 @@ namespace mimi {{
                 ));
             }
             self.line("");
+            self.path_helpers(&events);
         }
         for create in creates {
             self.extension_class(create, &commands);
@@ -350,9 +351,16 @@ namespace mimi {{
                 decls = decls.join(", ")
             );
             if rest.len() == 1 && rest[0].string() {
+                // A path as a std::filesystem::path, other text as a std::string.
+                let (ty, arg) = if rest[0].path {
+                    ("std::filesystem::path", "toApiPath({0}).c_str()")
+                } else {
+                    ("std::string", "{0}.c_str()")
+                };
+                let arg = arg.replace("{0}", &rest[0].name);
                 let _ = writeln!(
                     body,
-                    "    Result {method}(const std::string &{0}) const {{ return {method}({0}.c_str()); }}",
+                    "    Result {method}(const {ty} &{0}) const {{ return {method}({arg}); }}",
                     rest[0].name
                 );
             }
@@ -685,6 +693,40 @@ impl Gen<'_> {
             ));
         }
         self.line("");
+        self.path_helpers(&events);
+    }
+
+    /// An event's paths as `std::filesystem::path`: a function per field the
+    /// registry marks a path (or paths), named after it and overloaded by
+    /// event: `mimi::paths(dropped)`.
+    fn path_helpers(&mut self, events: &[Struct]) {
+        let mut out = String::new();
+        for s in events {
+            for m in s.members.iter().filter(|m| m.path) {
+                // The function's name, once: each event overloads it.
+                if !self.names.contains(&m.name) {
+                    self.name(&m.name);
+                }
+                let n = &m.name;
+                if let Some(count) = m.len.as_deref().filter(|l| s.member(l).is_some()) {
+                    let _ = writeln!(
+                        out,
+                        "/** `{n}` of a `{0}`, as paths. */\ninline std::vector<std::filesystem::path> {n}(const {0} &event)\n{{\n    std::vector<std::filesystem::path> out_;\n    for (uint32_t i = 0; i < event.{count}; ++i)\n        out_.push_back(fromApiPath(event.{n}[i]));\n    return out_;\n}}",
+                        s.name
+                    );
+                } else if m.string() {
+                    let _ = writeln!(
+                        out,
+                        "/** `{n}` of a `{0}`, as a path. */\ninline std::filesystem::path {n}(const {0} &event) {{ return fromApiPath(event.{n}); }}",
+                        s.name
+                    );
+                }
+            }
+        }
+        if !out.is_empty() {
+            self.line("// The paths events carry, as std::filesystem::path.");
+            self.line(out);
+        }
     }
 
     fn layout(&mut self) {
@@ -1048,93 +1090,92 @@ impl Gen<'_> {
         (decls, args)
     }
 
-    /// The vector and `std::string` forms of a method on `inputs`.
+    /// The C++-typed form of a method on `inputs`, where it takes arrays or
+    /// strings: an array and its count as a vector (of `mimi::Node`,
+    /// `std::string` or `std::filesystem::path` where it holds those; arrays
+    /// that share a count must be the same size), a string as a
+    /// `std::string`, a path as a `std::filesystem::path`.
     fn overloads(&self, out: &mut String, method: &str, inputs: &[Decl]) {
-        if let Some(i) = inputs.iter().position(|p| {
+        let is_array = |p: &Decl| {
             p.pointer()
                 && p.len
                     .as_deref()
                     .is_some_and(|l| inputs.iter().any(|c| c.name == l))
-        }) {
-            let array = &inputs[i];
-            let count = inputs
-                .iter()
-                .position(|c| Some(c.name.as_str()) == array.len.as_deref())
-                .expect("checked");
-            let elem = if array.base == "MimiNode" {
-                "Node".to_string()
-            } else if array.base == "char" {
-                "std::string".to_string()
-            } else {
-                array.base.clone()
-            };
-            let mut decls = Vec::new();
-            let mut call = Vec::new();
-            let mut prep = String::new();
-            let (other_decls, other_args) = self.cpp_params(inputs);
-            for (j, p) in inputs.iter().enumerate() {
-                if j == count {
-                    call.push(format!("static_cast<uint32_t>({}.size())", array.name));
-                } else if j == i {
-                    decls.push(format!("const std::vector<{elem}> &{}", array.name));
-                    match array.base.as_str() {
-                        "MimiNode" => {
-                            prep = format!(
-                                "        std::vector<MimiNode> handles_;\n        for (const Node &each_ : {0})\n            handles_.push_back(each_.handle());\n",
-                                array.name
-                            );
-                            call.push("handles_.data()".to_string());
-                        }
-                        "char" => {
-                            prep = format!(
-                                "        std::vector<const char *> strings_;\n        for (const std::string &each_ : {0})\n            strings_.push_back(each_.c_str());\n",
-                                array.name
-                            );
-                            call.push("strings_.data()".to_string());
-                        }
-                        _ => call.push(format!("{}.data()", array.name)),
-                    }
-                } else {
-                    decls.push(other_decls[j].clone());
-                    call.push(p.name.clone());
-                }
-            }
-            let _ = other_args;
-            let _ = writeln!(
-                out,
-                "    Result {method}({}) const\n    {{\n{prep}        return {method}({});\n    }}",
-                decls.join(", "),
-                call.join(", ")
-            );
+        };
+        let counts: Vec<&str> = inputs
+            .iter()
+            .filter(|p| is_array(p))
+            .filter_map(|p| p.len.as_deref())
+            .collect();
+        if !inputs.iter().any(|p| is_array(p) || p.string()) {
             return;
         }
-        let strings: Vec<usize> = inputs
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.string())
-            .map(|(j, _)| j)
-            .collect();
-        if strings.len() == 1 {
-            let (mut decls, _) = self.cpp_params(inputs);
-            let s = &inputs[strings[0]].name;
-            decls[strings[0]] = format!("const std::string &{s}");
-            let call: Vec<String> = inputs
-                .iter()
-                .map(|p| {
-                    if &p.name == s {
-                        format!("{s}.c_str()")
-                    } else {
-                        p.name.clone()
+        let (raw_decls, _) = self.cpp_params(inputs);
+        let (mut decls, mut call, mut prep) = (Vec::new(), Vec::new(), String::new());
+        for (j, p) in inputs.iter().enumerate() {
+            if counts.contains(&p.name.as_str()) {
+                // The size of the first array it counts; the others must match.
+                let arrays: Vec<&Decl> = inputs
+                    .iter()
+                    .filter(|a| is_array(a) && a.len.as_deref() == Some(p.name.as_str()))
+                    .collect();
+                for other in &arrays[1..] {
+                    let _ = writeln!(
+                        prep,
+                        "        if ({0}.size() != {1}.size())\n            return detail::check(MIMI_ERROR_VALIDATION_FAILURE, \"{method}\");",
+                        other.name, arrays[0].name
+                    );
+                }
+                call.push(format!("static_cast<uint32_t>({}.size())", arrays[0].name));
+            } else if is_array(p) {
+                let n = &p.name;
+                match p.base.as_str() {
+                    "MimiNode" => {
+                        decls.push(format!("const std::vector<Node> &{n}"));
+                        let _ = writeln!(
+                            prep,
+                            "        std::vector<MimiNode> {n}_;\n        for (const Node &each_ : {n})\n            {n}_.push_back(each_.handle());"
+                        );
+                        call.push(format!("{n}_.data()"));
                     }
-                })
-                .collect();
-            let _ = writeln!(
-                out,
-                "    Result {method}({}) const {{ return {method}({}); }}",
-                decls.join(", "),
-                call.join(", ")
-            );
+                    "char" if p.path => {
+                        decls.push(format!("const std::vector<std::filesystem::path> &{n}"));
+                        let _ = writeln!(
+                            prep,
+                            "        std::vector<std::string> {n}Api_;\n        std::vector<const char *> {n}_;\n        for (const std::filesystem::path &each_ : {n})\n            {n}Api_.push_back(toApiPath(each_));\n        for (const std::string &each_ : {n}Api_)\n            {n}_.push_back(each_.c_str());"
+                        );
+                        call.push(format!("{n}_.data()"));
+                    }
+                    "char" => {
+                        decls.push(format!("const std::vector<std::string> &{n}"));
+                        let _ = writeln!(
+                            prep,
+                            "        std::vector<const char *> {n}_;\n        for (const std::string &each_ : {n})\n            {n}_.push_back(each_.c_str());"
+                        );
+                        call.push(format!("{n}_.data()"));
+                    }
+                    elem => {
+                        decls.push(format!("const std::vector<{elem}> &{n}"));
+                        call.push(format!("{n}.data()"));
+                    }
+                }
+            } else if p.string() && p.path {
+                decls.push(format!("const std::filesystem::path &{}", p.name));
+                call.push(format!("toApiPath({}).c_str()", p.name));
+            } else if p.string() {
+                decls.push(format!("const std::string &{}", p.name));
+                call.push(format!("{}.c_str()", p.name));
+            } else {
+                decls.push(raw_decls[j].clone());
+                call.push(p.name.clone());
+            }
         }
+        let _ = writeln!(
+            out,
+            "    Result {method}({}) const\n    {{\n{prep}        return {method}({});\n    }}",
+            decls.join(", "),
+            call.join(", ")
+        );
     }
 
     /// The core's calls that make a request, as (method, answer event,
@@ -1185,14 +1226,34 @@ impl Gen<'_> {
                 }
             }
             let method = c.name.strip_prefix("mimi").expect("mimi…");
-            calls.push(RequestCall {
+            let call = RequestCall {
                 command: c.name.clone(),
                 method: method[..1].to_ascii_lowercase() + &method[1..],
                 event,
                 on_node,
                 params,
                 args,
-            });
+                paths: Vec::new(),
+            };
+            // A form that takes its paths as std::filesystem::path too.
+            let paths: Vec<String> = c.params[1..]
+                .iter()
+                .filter(|p| p.path && p.string())
+                .map(|p| p.name.clone())
+                .collect();
+            if !paths.is_empty() {
+                let mut pathed = call.clone();
+                for (decl, name) in &mut pathed.params {
+                    if paths.contains(name) {
+                        *decl = format!("const std::filesystem::path &{name}");
+                    }
+                }
+                pathed.paths = paths;
+                calls.push(call);
+                calls.push(pathed);
+            } else {
+                calls.push(call);
+            }
         }
         calls
     }
@@ -1217,7 +1278,30 @@ impl Gen<'_> {
                 on_node,
                 params,
                 args,
+                paths,
             } = &call;
+            // A path goes in as the API's encoding: converted for the call, and
+            // kept by an awaitable until it makes it.
+            let args_now: Vec<String> = args
+                .iter()
+                .map(|a| {
+                    if paths.contains(a) {
+                        format!("toApiPath({a}).c_str()")
+                    } else {
+                        a.clone()
+                    }
+                })
+                .collect();
+            let args_later: Vec<String> = args
+                .iter()
+                .map(|a| {
+                    if paths.contains(a) {
+                        format!("{a}_.c_str()")
+                    } else {
+                        a.clone()
+                    }
+                })
+                .collect();
             let decls: Vec<&str> = params.iter().map(|(d, _)| d.as_str()).collect();
             let with_f = decls
                 .iter()
@@ -1231,7 +1315,7 @@ impl Gen<'_> {
             } else {
                 ("App", "instance_", "this->")
             };
-            let call_args = args
+            let call_args = args_now
                 .join(", ")
                 .replace("{self}", this)
                 .replace("{request}", "&request");
@@ -1242,9 +1326,15 @@ impl Gen<'_> {
             // The awaitable: what it's called with, copied, as the call is
             // made when it's awaited.
             let captures: Vec<String> = std::iter::once(format!("self = {this}"))
-                .chain(params.iter().map(|(_, n)| n.clone()))
+                .chain(params.iter().map(|(_, n)| {
+                    if paths.contains(n) {
+                        format!("{n}_ = toApiPath({n})")
+                    } else {
+                        n.clone()
+                    }
+                }))
                 .collect();
-            let await_args = args
+            let await_args = args_later
                 .join(", ")
                 .replace("{self}", "self")
                 .replace("{request}", "request");
@@ -1429,6 +1519,13 @@ impl Gen<'_> {
                 out,
                 "    Result {method}(const std::string &value) const {{ return {method}(value.c_str()); }}"
             );
+            // A path property: as a std::filesystem::path too.
+            if s.property.path {
+                let _ = writeln!(
+                    out,
+                    "    Result {method}(const std::filesystem::path &value) const {{ return {method}(toApiPath(value).c_str()); }}"
+                );
+            }
         } else if p.len() == 1 && p[0].base == "MimiBool32" {
             let _ = writeln!(
                 out,
@@ -1651,6 +1748,7 @@ fn callback_adapter(
 }
 
 /// A call that makes a request (`Gen::request_calls`).
+#[derive(Clone)]
 struct RequestCall {
     command: String,
     method: String,
@@ -1658,6 +1756,8 @@ struct RequestCall {
     on_node: bool,
     params: Vec<(String, String)>,
     args: Vec<String>,
+    /// The parameters this form takes as `std::filesystem::path`.
+    paths: Vec<String>,
 }
 
 fn applies_all(kinds: &Option<Vec<String>>) -> bool {
@@ -1694,6 +1794,7 @@ const PREAMBLE: &str = r#"/* C++ over mitsuami's C API, as Vulkan-Hpp is to Vulk
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <functional>
 #include <chrono>
 #include <memory>
@@ -1724,6 +1825,76 @@ const PREAMBLE: &str = r#"/* C++ over mitsuami's C API, as Vulkan-Hpp is to Vulk
 #endif
 
 namespace mimi {
+
+/** A path as the C API takes it, in the platform's own encoding: on Unix its bytes, on Windows
+    WTF-8 (UTF-8 that keeps a lone surrogate of UTF-16). For a create info's path fields, whose
+    string must live as long as the struct. */
+inline std::string toApiPath(const std::filesystem::path &path)
+{
+#if defined(_WIN32)
+    const std::wstring &utf16 = path.native();
+    std::string out;
+    out.reserve(utf16.size());
+    for (std::size_t i = 0; i < utf16.size(); ++i) {
+        std::uint32_t c = static_cast<std::uint16_t>(utf16[i]);
+        if (c >= 0xD800 && c <= 0xDBFF && i + 1 < utf16.size()) {
+            std::uint32_t low = static_cast<std::uint16_t>(utf16[i + 1]);
+            if (low >= 0xDC00 && low <= 0xDFFF) {
+                c = 0x10000 + ((c - 0xD800) << 10) + (low - 0xDC00);
+                ++i;
+            }
+        }
+        if (c < 0x80) {
+            out += static_cast<char>(c);
+        } else if (c < 0x800) {
+            out += static_cast<char>(0xC0 | (c >> 6));
+            out += static_cast<char>(0x80 | (c & 0x3F));
+        } else if (c < 0x10000) {
+            out += static_cast<char>(0xE0 | (c >> 12));
+            out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+            out += static_cast<char>(0x80 | (c & 0x3F));
+        } else {
+            out += static_cast<char>(0xF0 | (c >> 18));
+            out += static_cast<char>(0x80 | ((c >> 12) & 0x3F));
+            out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+            out += static_cast<char>(0x80 | (c & 0x3F));
+        }
+    }
+    return out;
+#else
+    return path.native();
+#endif
+}
+
+/** A path the C API gave, in the platform's own encoding (see toApiPath); NULL: empty. */
+inline std::filesystem::path fromApiPath(const char *path)
+{
+    if (!path)
+        return {};
+#if defined(_WIN32)
+    std::wstring utf16;
+    const unsigned char *s = reinterpret_cast<const unsigned char *>(path);
+    while (*s) {
+        std::uint32_t c = *s++;
+        int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+        c = more == 3 ? c & 0x07 : more == 2 ? c & 0x0F : more == 1 ? c & 0x1F : c;
+        for (; more > 0 && (*s & 0xC0) == 0x80; --more)
+            c = (c << 6) | (*s++ & 0x3F);
+        if (more > 0)
+            c = 0xFFFD;
+        if (c >= 0x10000) {
+            c -= 0x10000;
+            utf16 += static_cast<wchar_t>(0xD800 + (c >> 10));
+            utf16 += static_cast<wchar_t>(0xDC00 + (c & 0x3FF));
+        } else {
+            utf16 += static_cast<wchar_t>(c);
+        }
+    }
+    return std::filesystem::path(utf16);
+#else
+    return std::filesystem::path(std::string(path));
+#endif
+}
 
 namespace detail {
 /** The integer type of a C API enum, whether its header declares it an enum or, with its

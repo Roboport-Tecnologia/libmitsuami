@@ -32,8 +32,8 @@ int main() {
     mimi::ClipboardTextReceivedEvent text = co_await app.requestClipboardText();
     CHECK(text.type == MIMI_TYPE_EVENT_DATA_CLIPBOARD_TEXT_RECEIVED);
     ++answered;
-    mimi::RequestFinishedEvent capture =
-        co_await window.captureWindow("/nonexistent/folder/shot.png");
+    mimi::RequestFinishedEvent capture = co_await window.captureWindow(
+        std::filesystem::path("/nonexistent/folder") / "shot.png");
     CHECK(capture.type == MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED);
     CHECK(capture.outcome != MIMI_REQUEST_OUTCOME_COMPLETED);  // no such folder
     ++answered;

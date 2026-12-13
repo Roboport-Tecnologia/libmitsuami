@@ -38,6 +38,14 @@ static void built() {
         mimi::ListCreateInfo(), mimi::Layout().grow(1));
     CHECK(list);
     CHECK(list.setRows({1, 2, 3}) == mimi::Result::eSuccess);
+    // Paths as std::filesystem::path: a row's file, a file icon's.
+    CHECK(list.setRowFiles({1, 2}, {std::filesystem::temp_directory_path(),
+                                    std::filesystem::path("/")}) ==
+          mimi::Result::eSuccess);
+    auto icon = column.add<mimi::FileIcon>();
+    icon.setLabel("Temporary files");
+    CHECK(icon.setFile(std::filesystem::temp_directory_path()) ==
+          mimi::Result::eSuccess);
 
     MimiTableColumn columns[2] = {
         {MIMI_TYPE_TABLE_COLUMN, nullptr, "Name", 120, 0},
@@ -85,7 +93,7 @@ static void built() {
     CHECK(list.parent() == column);
     CHECK(list.nodeKind() == mimi::NodeKind::eList);
     std::vector<mimi::Node> children = column.children();
-    CHECK(children.size() == 4 && children[0] == list && children[3] == drawn);
+    CHECK(children.size() == 5 && children[0] == list && children[4] == drawn);
 
     timer = app.timer(300, [&app] { app.requestExit(); });
   });

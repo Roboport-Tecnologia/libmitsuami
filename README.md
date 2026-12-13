@@ -156,6 +156,12 @@ return app.run();
   (`WindowCreateInfo().setTitle("Counter")`) in C++17.
 - `mimi::Layout` names each field it's given in the mask, so it's exact
   for a change as for a new node.
+- Paths are `std::filesystem::path`: `fileIcon.setFile(dir)`,
+  `list.setRowFiles(rows, paths)`, `window.captureWindow(path)`, and
+  `mimi::paths(dropped)` for an event's. The C API takes and gives them in
+  the platform's own encoding (on Unix their bytes, on Windows WTF-8);
+  `mimi::toApiPath` and `mimi::fromApiPath` convert, for a create info's
+  path fields, whose string must outlive the struct.
 - `mimi::Timer`, from `app.timer(ms, f)`, stops when it's destroyed.
 - Lists, tables and trees build their rows with a lambda, and a drawn
   widget draws with one on a `mimi::Canvas`. The App keeps each until its

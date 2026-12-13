@@ -29,6 +29,9 @@ pub struct Decl {
     pub kinds: Option<Vec<String>>,
     /// For a node output that's always one kind: that kind.
     pub kind: Option<String>,
+    /// A path, or paths: in the platform's own encoding (on Unix its bytes,
+    /// on Windows WTF-8), not necessarily UTF-8.
+    pub path: bool,
 }
 
 impl Decl {
@@ -91,6 +94,8 @@ pub struct Value {
     pub value_enum: Option<String>,
     /// The extension that adds it to a core enum, whose header declares it.
     pub extension: Option<String>,
+    /// For a text property: its text is a path (see `Decl::path`).
+    pub path: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -398,6 +403,7 @@ fn value(e: roxmltree::Node) -> Value {
         create: e.attribute("create").map(str::to_string),
         text: e.attribute("text").map(str::to_string),
         value_enum: e.attribute("enum").map(str::to_string),
+        path: e.attribute("path") == Some("true"),
         extension: None,
     }
 }
@@ -440,6 +446,7 @@ fn decl(node: roxmltree::Node) -> Decl {
         made: node.attribute("made").map(str::to_string),
         kinds: node.attribute("kinds").map(|k| list(Some(k))),
         kind: node.attribute("kind").map(str::to_string),
+        path: node.attribute("path") == Some("true"),
     }
 }
 
