@@ -45,7 +45,8 @@ extension is enabled by name when the instance is made.
 On Windows, CMake and Meson build it with MSVC; the Makefile is for
 Unix. Windows is tested (2026-12-12, Windows 11, Visual Studio 2022):
 the packaging test passes there, with and without extras, every way of
-building `hello`, and the wrappers' tests, run on WinUI. The DLL goes
+building `hello`, and the wrappers' tests, run on WinUI, embedded mode's
+included (WinUI refuses it, and the test checks that). The DLL goes
 in `bin`, as a program finds it next to itself or on `PATH`. It's
 built as `mitsuami.dll`. Don't rename it: its import library records
 that name.
