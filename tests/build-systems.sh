@@ -65,7 +65,8 @@ runtime_dir() {
 # Runs a built hello with the library's folder on the loader's path, if it's
 # given (the CMake builds carry an rpath, or on Windows a copy of the DLL,
 # and don't need it). It prints the library's API version, whose major and
-# minor are libmitsuami's, and its extensions.
+# minor are libmitsuami's, its toolkit, whose *_native extension it must
+# list, and its extensions.
 run() {
     if [ $windows = 1 ]; then
         out=$(PATH="${2:+$2:}$PATH" "$1") || fail "$1 didn't run"
@@ -77,6 +78,9 @@ run() {
         "mitsuami $major.$minor."*) ;;
         *) fail "$1 printed: $out" ;;
     esac
+    toolkit=$(echo "$out" | sed -n 's/^toolkit //p')
+    echo "$out" | grep -qx "MIMI_ROP_${toolkit}_native [0-9]*" \
+        || fail "$1: toolkit $toolkit without MIMI_ROP_${toolkit}_native in: $out"
     if [ $extras = 1 ]; then
         echo "$out" | grep -qx 'MIMI_ROP_extras [0-9]*' || fail "$1: no MIMI_ROP_extras in: $out"
     else

@@ -35,6 +35,7 @@ impl Gen<'_> {
         g.out.push_str(PREAMBLE);
         g.enums();
         g.out.push_str(RESULT);
+        g.globals();
         g.line("// Structs. Those the app fills set their own `type`, so designated initialisers (C++20)");
         g.line("// need only the fields; in C++17, chained setters. Each converts to the C struct it is");
         g.line("// laid out as.\n");
@@ -51,6 +52,47 @@ impl Gen<'_> {
         );
         g.out.push_str("} // namespace mimi\n\n#endif\n");
         std::mem::take(&mut g.out)
+    }
+
+    /// The core's calls that take nothing (`mimiGetToolkit`), as functions
+    /// of the namespace without their prefix (`mimi::getToolkit()`), as
+    /// Vulkan-Hpp's `vk::enumerateInstanceVersion()`: an enum they give as
+    /// its `enum class`, anything else as it is. Those that give a
+    /// `MimiResult` aren't among them: they'd have a result to check.
+    fn globals(&mut self) {
+        let calls: Vec<(String, String, Option<String>, String)> = self
+            .r
+            .commands
+            .iter()
+            .filter(|c| c.core && c.params.is_empty() && c.ret != "MimiResult" && c.ret != "void")
+            .map(|c| {
+                let short = c
+                    .name
+                    .strip_prefix("mimi")
+                    .expect("a core command's prefix");
+                let method = format!("{}{}", short[..1].to_lowercase(), &short[1..]);
+                let enumeration = self.r.enumeration(&c.ret).filter(|e| !self.is_bits(e));
+                (
+                    c.name.clone(),
+                    method,
+                    enumeration.map(|e| Self::short(&e.name).to_string()),
+                    c.ret.clone(),
+                )
+            })
+            .collect();
+        if calls.is_empty() {
+            return;
+        }
+        self.line("// The calls that take nothing, not even an instance.\n");
+        for (name, method, enum_class, ret) in calls {
+            self.line(match enum_class {
+                Some(ty) => format!(
+                    "inline {ty} {method}() noexcept {{ return static_cast<{ty}>({name}()); }}"
+                ),
+                None => format!("inline {ret} {method}() noexcept {{ return {name}(); }}"),
+            });
+        }
+        self.line("");
     }
 
     /// An extension's classes: one per call of its that makes a node, with

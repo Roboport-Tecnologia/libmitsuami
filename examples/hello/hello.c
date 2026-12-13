@@ -1,5 +1,6 @@
 /* Checks an app builds, links and loads libmitsuami: it prints the version
-   of the C API the library has and the extensions it holds, one a line. */
+   of the C API the library has, the toolkit it runs on, and the extensions
+   it holds, one a line. */
 #include <mitsuami/mitsuami.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,6 +10,26 @@ int main(void) {
   printf("mitsuami %u.%u.%u\n", (unsigned)MIMI_VERSION_MAJOR(version),
          (unsigned)MIMI_VERSION_MINOR(version),
          (unsigned)MIMI_VERSION_PATCH(version));
+
+  /* Fixed when the library was built, and its *_native extension's. */
+  const char* toolkit = "unknown";
+  switch (mimiGetToolkit()) {
+    case MIMI_TOOLKIT_APPKIT:
+      toolkit = "appkit";
+      break;
+    case MIMI_TOOLKIT_WINUI:
+      toolkit = "winui";
+      break;
+    case MIMI_TOOLKIT_GTK:
+      toolkit = "gtk";
+      break;
+    case MIMI_TOOLKIT_QT:
+      toolkit = "qt";
+      break;
+    default:
+      break;
+  }
+  printf("toolkit %s\n", toolkit);
 
   /* The two-call idiom: the count, then the array. */
   uint32_t count = 0;

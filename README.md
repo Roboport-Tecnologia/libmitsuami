@@ -122,7 +122,8 @@ statically on Windows. Without it, `MIMI_API` is `dllimport`.
 `mitsuami.h` and the extensions' headers are generated from the Rust
 source by mitsuami-ffi-gen, and the wrappers from the registry here;
 none is written by hand. `examples/hello/hello.c` is the smallest
-program: it prints the library's API version and its extensions. Each
+program: it prints the library's API version, its toolkit and its
+extensions. Each
 other folder in `examples/` builds it one way.
 
 ### The helpers
@@ -242,6 +243,9 @@ return app.run();
   the platform's own encoding (on Unix their bytes, on Windows WTF-8);
   `mimi::toApiPath` and `mimi::fromApiPath` convert, for a create info's
   path fields, whose string must outlive the struct.
+- The calls that take nothing are functions of the namespace:
+  `mimi::getToolkit()` (a `mimi::Toolkit`: which toolkit the library was
+  built for, to pick icon names by) and `mimi::getApiVersion()`.
 - `mimi::Timer`, from `app.timer(ms, f)`, stops when it's destroyed.
 - Lists, tables and trees build their rows with a lambda, and a drawn
   widget draws with one on a `mimi::Canvas`. The App keeps each until its
