@@ -58,6 +58,9 @@ pub struct Struct {
     pub kinds: Option<Vec<String>>,
     /// For a node event: the properties or commands that turn it on.
     pub enabled_by: Vec<String>,
+    /// For an extension's node event that only the nodes one call makes
+    /// send: that call and its output, `mimiCreateEditorBTV.editor`.
+    pub made: Option<String>,
     /// From `mimi.xml`, not an extension's fragment (whose header declares it).
     pub core: bool,
 }
@@ -205,6 +208,7 @@ impl Registry {
                         returned_only: ty.attribute("returnedonly") == Some("true"),
                         kinds: ty.attribute("kinds").map(|k| list(Some(k))),
                         enabled_by: list(ty.attribute("enabledby")),
+                        made: ty.attribute("made").map(str::to_string),
                         core,
                     });
                 }

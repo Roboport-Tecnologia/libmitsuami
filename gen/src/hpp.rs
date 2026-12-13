@@ -357,6 +357,31 @@ namespace mimi {{
                 );
             }
         }
+        // The events only the nodes this call makes send (`made=` on the event):
+        // a named handler each, as the core's kinds have, its tag dropped as
+        // the methods' are: onEditorExited(f).
+        for s in self
+            .r
+            .structs
+            .iter()
+            .filter(|s| s.made.as_deref() == Some(own.as_str()))
+        {
+            let mut short = s
+                .name
+                .strip_prefix("MimiEventData")
+                .expect("an event")
+                .to_string();
+            for tag in &self.r.tags {
+                if let Some(m) = short.strip_suffix(tag.as_str()) {
+                    short = m.to_string();
+                }
+            }
+            let _ = writeln!(
+                body,
+                "    /** Calls `f` on `{0}` from this node, with the event or with nothing; replaces the one before. */\n    template <class F> const {class} &on{short}(F f) const {{ listen<{0}>(std::move(f)); return *this; }}",
+                s.name
+            );
+        }
         // A call that takes a node another output of this one is: not yet.
         for c in commands {
             for p in &c.params {
