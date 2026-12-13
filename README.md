@@ -1,22 +1,84 @@
 # libmitsuami
 
-mitsuami's C API (`mimi*`) as one shared library, packaged for CMake,
-Meson, pkg-config and plain make. The library is the core (mitsuami's
-`mitsuami-ffi`), this platform's extensions (`mitsuami-ffi-platform`:
-`MIMI_ROP_gtk_native` or `MIMI_ROP_qt_native`, `MIMI_ROP_appkit_native`,
-`MIMI_ROP_winui_native`, the GPU surfaces' handles and `MIMI_ROP_testing`,
-with which a test drives an app as its user would) and `MIMI_ROP_extras`,
-mitsuami-extras' widgets, from `mitsuami-extras-ffi`.
-Extras is built in by default, so an installed `libmitsuami.so.1` always
-holds it. Turned off (`MITSUAMI_EXTRAS=OFF`, `-Dextras=false`, `make
-EXTRAS=0`, Cargo's `--no-default-features`), the library is smaller and
-apps find it missing at run time. How to use the API, with an example,
-is in `mitsuami-ffi`'s README (`crates/mitsuami-ffi/README.md` in
-mitsuami), and its design in `DESIGN.md` beside it.
+The library a C or C++ app links to use mitsuami: one shared library
+with its headers, installed for CMake, Meson, pkg-config and make. It
+offers three ways to write an app, from the most convenient to the raw
+API:
+
+| Header | For |
+|---|---|
+| `mitsuami/mitsuami.hpp` | C++17, header-only, in the namespace `mimi`: a class per kind of node, lambdas for events, `enum class`es, exceptions, and in C++20 coroutines for requests. It's the CMake component and pkg-config module `mitsuami++`. |
+| `mitsuami/mitsuami_helpers.h` | C99 over the API: a constructor per kind of node with named arguments, a setter per property, a cast per event, the two-call functions in one. They keep no state, so they mix with the `mimi*` calls line by line. |
+| `mitsuami/mitsuami.h` | The C API itself (`mimi*`), designed after Vulkan's: create infos, handles, result codes, events. For bindings to other languages and anything the wrappers don't cover. |
+
+The wrappers are generated here from the API's registry, so they cover
+every call, extensions' included, and stay in step with it.
+
+```cpp
+#include <mitsuami/mitsuami.hpp>
+#include <string>
+
+int main() {
+  mimi::App app{{.id = "com.example.Counter", .name = "Counter"}};
+  unsigned clicks = 0;
+  app.onReady([&] {
+    auto window = app.window({.title = "Counter", .size = {320, 0}});
+    auto column = window.addColumn(mimi::Layout{}.gap(mimi::Spacing::eMd));
+    auto label = column.addText("Not clicked yet");
+    column.addButton("Click me").onClicked([&clicks, label] {
+      label.setText("Clicked " + std::to_string(++clicks) + " times");
+    });
+  });
+  return app.run();
+}
+```
+
+`examples/counter/` has this counter written all three ways.
+
+## libmitsuami, not mitsuami-ffi
+
+The API is implemented in Rust, in mitsuami's `mitsuami-ffi` crate (and
+`mitsuami-ffi-platform`, each platform's extensions) and
+mitsuami-extras' `mitsuami-extras-ffi`. Those are Rust crates, not
+libraries a C program can link, and their headers are the raw API only.
+Build against libmitsuami instead: it builds them into one library, the
+only copy of mitsuami in the process (two would be two cores), gives it
+a soname and version, generates the C and C++ wrappers, and installs it
+all. For what each call means, read `mitsuami-ffi`'s README
+(`crates/mitsuami-ffi/README.md` in mitsuami) and its design in
+`DESIGN.md` beside it.
+
+## Getting started
 
 Building needs Rust (the version in `rust-toolchain.toml`) and a C
 compiler: on Windows, Visual Studio's (MSVC). On Linux, the GTK 4
-development files. With `kde`, Qt 6 and Kirigami's.
+development files; with `kde`, Qt 6's and Kirigami's.
+
+```sh
+cmake -S . -B build
+cmake --build build
+cmake --install build --prefix /usr/local
+```
+
+```cmake
+find_package(mitsuami 1.0 REQUIRED COMPONENTS mitsuami++)
+target_link_libraries(app PRIVATE mitsuami::mitsuami++)   # C: mitsuami::mitsuami
+```
+
+Meson, make and pkg-config, and CMake as a subproject, are under
+[Building with it](#building-with-it).
+
+## What the library holds
+
+The core (`mitsuami-ffi`), this platform's extensions
+(`mitsuami-ffi-platform`: `MIMI_ROP_gtk_native` or `MIMI_ROP_qt_native`,
+`MIMI_ROP_appkit_native`, `MIMI_ROP_winui_native`, the GPU surfaces'
+handles and `MIMI_ROP_testing`, with which a test drives an app as its
+user would) and `MIMI_ROP_extras`, mitsuami-extras' widgets, from
+`mitsuami-extras-ffi`. Extras is built in by default, so an installed
+`libmitsuami.so.1` always holds it. Turned off (`MITSUAMI_EXTRAS=OFF`,
+`-Dextras=false`, `make EXTRAS=0`, Cargo's `--no-default-features`), the
+library is smaller and apps find it missing at run time.
 
 ## What gets installed
 
@@ -55,12 +117,13 @@ that name.
 Define `MIMI_STATIC` before including the header when linking
 statically on Windows. Without it, `MIMI_API` is `dllimport`.
 
-## Using it
+## The wrappers
 
-The headers are generated from the Rust source by mitsuami-ffi-gen, never
-written by hand. `examples/hello/hello.c` is the smallest program: it
-prints the library's API version and its extensions. Each folder in
-`examples/` builds it one way.
+`mitsuami.h` and the extensions' headers are generated from the Rust
+source by mitsuami-ffi-gen, and the wrappers from the registry here;
+none is written by hand. `examples/hello/hello.c` is the smallest
+program: it prints the library's API version and its extensions. Each
+other folder in `examples/` builds it one way.
 
 ### The helpers
 
@@ -259,6 +322,8 @@ of its own, `mitsuami++`, so a distribution may package it apart.
 
 `examples/counter/` has the counter written each way: on the API alone,
 with the helpers, and in C++.
+
+## Building with it
 
 ### CMake
 
