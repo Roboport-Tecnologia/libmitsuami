@@ -1,0 +1,8 @@
+# The Clang static analyzer, as LLVM ships it, and the compiler's warnings; every finding
+# an error. tests/build-systems.sh runs it on examples/ and tests/ against the installed
+# headers, so the generated wrappers they include are analyzed too.
+#
+# But optin.performance.Padding: it would have the C API's structs start with their widest
+# fields, where each starts with `type` and `next` by design, as Vulkan's do.
+Checks: 'clang-diagnostic-*,clang-analyzer-*,-clang-analyzer-optin.performance.Padding'
+WarningsAsErrors: '*'

@@ -1,0 +1,3 @@
+# Google's style, as clang-format ships it: the hand-written C and C++ (examples/,
+# tests/). The generated wrappers aren't formatted: they're the generator's.
+BasedOnStyle: Google

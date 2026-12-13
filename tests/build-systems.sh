@@ -168,6 +168,30 @@ if [ $windows = 0 ]; then
         || fail "counter.cpp doesn't build without exceptions"
     echo "ok: the counters build"
 
+    # The hand-written C and C++ (examples/, tests/), through clang-tidy with the
+    # repository's .clang-tidy (the static analyzer, every finding an error), against
+    # the installed headers: what they include of the generated wrappers is analyzed
+    # too. extras' tests only with extras.
+    if command -v clang-tidy >/dev/null; then
+        tidy_c="examples/hello/hello.c examples/counter/counter.c examples/counter/counter_helpers.c tests/helpers.c"
+        tidy_cpp="examples/counter/counter.cpp tests/cxx17.cpp tests/requests.cpp tests/callbacks.cpp tests/embedded.cpp"
+        if [ $extras = 1 ]; then
+            tidy_c="$tidy_c tests/extras_helpers.c"
+            tidy_cpp="$tidy_cpp tests/extras.cpp"
+        fi
+        for file in $tidy_c; do
+            clang-tidy --quiet "$root/$file" -- -std=c11 -I"$work/make/prefix/include" \
+                || fail "clang-tidy finds something in $file"
+        done
+        for file in $tidy_cpp; do
+            clang-tidy --quiet "$root/$file" -- -std=c++20 -I"$work/make/prefix/include" \
+                || fail "clang-tidy finds something in $file"
+        done
+        echo "ok: clang-tidy finds nothing"
+    else
+        echo "skipped: clang-tidy (not installed)"
+    fi
+
     # The wrappers, run: tests/helpers.c, tests/cxx17.cpp, tests/requests.cpp, tests/callbacks.cpp,
     # tests/embedded.cpp and (with extras) tests/extras_helpers.c and tests/extras.cpp make a window and exit on a
     # timer. On Linux, on a Broadway display (GTK's in-memory one) so nothing opens on the desktop;

@@ -342,6 +342,20 @@ checks the soname, the links, the headers, the registry, the extensions
 the library lists, and that every version matches `Cargo.toml`, the API
 version the library reports included.
 
+## Formatting and linting
+
+```sh
+pre-commit install                # once per clone
+pre-commit run --all-files        # cargo fmt, cargo clippy, clang-format
+```
+
+The Rust is held to `rustfmt` and `clippy` (warnings as errors). The
+hand-written C and C++ in `examples/` and `tests/` are laid out by
+clang-format (`.clang-format`: Google's style) and linted by clang-tidy
+(`.clang-tidy`: the static analyzer, every finding an error), which
+`tests/build-systems.sh` runs against the installed headers, so the
+generated wrappers are analyzed through what includes them.
+
 ## License
 
 MIT or Apache-2.0, at your option.

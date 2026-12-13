@@ -1,0 +1,36 @@
+# Pre-commit hooks for libmitsuami.
+#
+# Enable once per clone:  pre-commit install
+# Run on demand:          pre-commit run --all-files
+#
+# Install the runner with one of:  pipx install pre-commit | brew install pre-commit
+# The C/C++ hook needs clang-format on PATH (any recent LLVM's). clang-tidy isn't a
+# hook: it needs the headers a build generates, so tests/build-systems.sh runs it.
+repos:
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt
+        description: Check Rust formatting (rustfmt)
+        entry: cargo fmt --all -- --check
+        language: system
+        types: [rust]
+        pass_filenames: false
+
+      - id: cargo-clippy
+        name: cargo clippy
+        description: Lint with clippy, warnings as errors
+        entry: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        language: system
+        types: [rust]
+        pass_filenames: false
+
+      # The hand-written C and C++: examples/ and tests/, laid out as .clang-format
+      # says. The generated wrappers are the generator's.
+      - id: clang-format
+        name: clang-format
+        description: Check C and C++ formatting (clang-format)
+        entry: clang-format --dry-run --Werror
+        language: system
+        types_or: [c, c++]
+        files: ^(examples|tests)/
