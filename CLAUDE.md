@@ -74,8 +74,10 @@ regenerate their headers and registry. Nothing here defines ABI code.
   C++ in `examples/` and `tests/`, all three as pre-commit hooks
   (`.pre-commit-config.yaml`; `pre-commit run --all-files`). clang-tidy
   (`.clang-tidy`: the static analyzer, every finding an error) needs the
-  generated headers, so `tests/build-systems.sh` runs it. Generated headers
-  aren't formatted, but must pass the analyzer through what includes them.
+  generated headers, so `tests/build-systems.sh` runs it. libmitsuami-gen
+  runs clang-format (Google's style, given on the command line) on what it
+  generates, where it's installed, and the test checks the installed
+  wrappers are formatted and pass the analyzer through what includes them.
 - After touching the packaging, run `tests/build-systems.sh` and
   `tests/build-systems.sh --no-extras`.
 - Commits: imperative, plain subjects. Tags are signed.

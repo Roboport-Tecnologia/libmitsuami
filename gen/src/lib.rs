@@ -21,8 +21,9 @@
 //!   the extension's own `mitsuami_<extension>.h`, which they include.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::SystemTime;
 
 mod helpers;
@@ -38,16 +39,46 @@ pub struct Generated {
 }
 
 /// The wrappers for a library of `registry`: `mimi.xml` first, then its
-/// extensions' fragments. Panics, saying why, if the registry can't make
-/// them (a name that would shadow the API's, a fact it lacks).
+/// extensions' fragments, laid out by clang-format (Google's style) where
+/// it's installed, as people read them. Panics, saying why, if the registry
+/// can't make them (a name that would shadow the API's, a fact it lacks).
 pub fn generate(registry: &[&Path]) -> Vec<Generated> {
     let model = registry::Registry::read(registry);
     let mut files = helpers::generate_all(&model);
     files.extend(hpp::generate_all(&model));
     files
         .into_iter()
-        .map(|(name, text)| Generated { name, text })
+        .map(|(name, text)| {
+            let text = format(&name, text);
+            Generated { name, text }
+        })
         .collect()
+}
+
+/// `text` laid out by clang-format in Google's style, the one libmitsuami's
+/// own C and C++ are in: `CLANG_FORMAT`, or `clang-format` on PATH. Where
+/// there's none, or it fails, `text` as generated, which compiles the same.
+/// The style is given, not read from a `.clang-format`, so a library's own
+/// doesn't change it.
+pub fn format(name: &str, text: String) -> String {
+    let program = std::env::var_os("CLANG_FORMAT").unwrap_or_else(|| "clang-format".into());
+    let child = Command::new(program)
+        .args(["--style=Google", &format!("--assume-filename={name}")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn();
+    let Ok(mut child) = child else { return text };
+    let wrote = child
+        .stdin
+        .take()
+        .is_some_and(|mut stdin| stdin.write_all(text.as_bytes()).is_ok());
+    match child.wait_with_output() {
+        Ok(out) if wrote && out.status.success() && !out.stdout.is_empty() => {
+            String::from_utf8(out.stdout).unwrap_or(text)
+        }
+        _ => text,
+    }
 }
 
 /// When this generator last changed: the newest of its own sources, so a

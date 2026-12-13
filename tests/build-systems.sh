@@ -168,6 +168,17 @@ if [ $windows = 0 ]; then
         || fail "counter.cpp doesn't build without exceptions"
     echo "ok: the counters build"
 
+    # The generated wrappers, laid out by clang-format as libmitsuami-gen leaves them
+    # where it's installed: in Google's style, as the hand-written ones are.
+    if command -v clang-format >/dev/null; then
+        for file in "$work/make/prefix/include/mitsuami/"*_helpers.h "$work/make/prefix/include/mitsuami/"*.hpp; do
+            clang-format --dry-run --Werror --style=Google "$file" || fail "$file isn't clang-formatted"
+        done
+        echo "ok: the wrappers are clang-formatted"
+    else
+        echo "skipped: the wrappers' layout (clang-format isn't installed)"
+    fi
+
     # The hand-written C and C++ (examples/, tests/), through clang-tidy with the
     # repository's .clang-tidy (the static analyzer, every finding an error), against
     # the installed headers: what they include of the generated wrappers is analyzed

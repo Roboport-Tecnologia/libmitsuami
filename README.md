@@ -313,7 +313,10 @@ events or answers requests, `mitsuami_<extension>_helpers.h` and
 - the extension's enums and flags, and its events: a cast each in C
   (`mimiEventAsEditorExitedBTV`), an alias and `on<E>` in C++.
 
-`write` writes only what changed, dated by what it's made of, so Cargo
+Where clang-format is installed (`CLANG_FORMAT`, or on PATH), the files
+come out laid out in Google's style, as people read them; without it, as
+generated, which compiles the same. `write` writes only what changed,
+dated by what it's made of, so Cargo
 doesn't run the build script again and nothing that includes an unchanged
 header rebuilds. Without a build script:
 `cargo run -p libmitsuami-gen --example generate -- <out> <mimi.xml> [<fragment.xml>...]`.

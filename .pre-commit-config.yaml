@@ -26,7 +26,7 @@ repos:
         pass_filenames: false
 
       # The hand-written C and C++: examples/ and tests/, laid out as .clang-format
-      # says. The generated wrappers are the generator's.
+      # says. The generated wrappers are laid out by libmitsuami-gen as it writes them.
       - id: clang-format
         name: clang-format
         description: Check C and C++ formatting (clang-format)
