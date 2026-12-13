@@ -88,7 +88,8 @@ static void built() {
           CHECK(canvas.drawPath(path, accent, 1) == mimi::Result::eSuccess);
           ++draws;
         },
-        mimi::DrawnCreateInfo().setSize({64, 64}));
+        mimi::DrawnCreateInfo().setSize({64, 64}),
+        mimi::Layout().aspectRatio(1).justifySelf(mimi::Align::eCenter));
     CHECK(drawn);
     CHECK(drawn.redraw() == mimi::Result::eSuccess);
     // A node is valid until it's destroyed, and asking says nothing.

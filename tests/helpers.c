@@ -85,6 +85,10 @@ static void build(Test* test) {
 
   /* One layout field at a time. */
   CHECK(test, MIMI_SUCCEEDED(mimiSetGrow(scroll, 2)));
+  MimiNode square = mimiContainer(row, .aspectRatio = 1,
+                                  .gridColumn = {.start = 1, .span = 2});
+  CHECK(test, square != MIMI_NULL_HANDLE);
+  CHECK(test, MIMI_SUCCEEDED(mimiSetJustifySelf(square, MIMI_ALIGN_CENTER)));
   CHECK(test, MIMI_SUCCEEDED(mimiSetHidden(label, MIMI_TRUE)));
   CHECK(test, MIMI_SUCCEEDED(mimiSetHidden(label, MIMI_FALSE)));
 
