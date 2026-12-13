@@ -1784,6 +1784,7 @@ inline Result check(MimiResult result, const char *function)
 
 const NODE_HEAD: &str = r#"class App;
 class Node;
+class Request;
 
 namespace detail {
 using Handler = std::function<void(const MimiEventDataBaseHeader *)>;
@@ -1838,6 +1839,16 @@ public:
         : app_(&app), start_(std::move(start)), function_(function)
     {
     }
+    /** Writes the request's handle to `request` as it's made, so code elsewhere (a timer,
+        another handler) can cancel it while this awaits; empty again once the answer
+        comes. `request` must outlive the co_await:
+            mimi::Request alert;
+            auto answer = co_await app.showAlert(info).withRequest(alert); */
+    Answer &&withRequest(Request &request) &&
+    {
+        request_ = &request;
+        return std::move(*this);
+    }
     bool await_ready() const noexcept { return false; }
     bool await_suspend(std::coroutine_handle<> resume);
     E await_resume();
@@ -1848,6 +1859,7 @@ private:
     const char *function_;
     MimiResult result_ = MIMI_SUCCESS;
     E answer_{};
+    Request *request_ = nullptr;
 };
 #endif
 } // namespace detail
@@ -2249,8 +2261,13 @@ template <class E> bool Answer<E>::await_suspend(std::coroutine_handle<> resume)
     // the coroutine next suspends.
     app_->requests_[request] = [this, resume](const MimiEventDataBaseHeader *event) {
         answer_ = *reinterpret_cast<const E *>(event);
+        // Answered: the handle is gone, so it's empty again.
+        if (request_)
+            *request_ = Request();
         resume.resume();
     };
+    if (request_)
+        *request_ = Request(request);
     return true;
 }
 

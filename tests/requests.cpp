@@ -1,7 +1,8 @@
 // mitsuami.hpp's requests, run: built and run by tests/build-systems.sh on a
 // Broadway display, as C++20. A request answered through a handler, one
-// cancelled, requests awaited in a mimi::Task, a cancelled request's handle
-// gone, and an exception escaping a Task reaching App::run(). Exits 1 if
+// cancelled, requests awaited in a mimi::Task (one cancelled by a timer through
+// withRequest), a cancelled request's handle gone, and an exception escaping a
+// Task reaching App::run(). Exits 1 if
 // anything failed.
 #include <cstdio>
 #include <mitsuami/mitsuami.hpp>
@@ -35,6 +36,23 @@ int main() {
         co_await window.captureWindow("/nonexistent/folder/shot.png");
     CHECK(capture.type == MIMI_TYPE_EVENT_DATA_REQUEST_FINISHED);
     CHECK(capture.outcome != MIMI_REQUEST_OUTCOME_COMPLETED);  // no such folder
+    ++answered;
+    // Awaited with its handle given out: a timer cancels it meanwhile.
+    mimi::Request shown;
+    mimi::Timer cancel = app.timer(100, [&] {
+      CHECK(shown);
+      shown.cancel();
+    });
+    mimi::AlertButton ok{.title = "OK"};
+    mimi::AlertAnsweredEvent awaited =
+        co_await app
+            .showAlert(mimi::AlertInfo{.window = window.handle(),
+                                       .title = "Awaited",
+                                       .buttonCount = 1,
+                                       .buttons = ok.c()})
+            .withRequest(shown);
+    CHECK(awaited.outcome == MIMI_REQUEST_OUTCOME_CANCELLED);
+    CHECK(!shown);  // answered: its handle is gone
     ++answered;
     // An exception escaping a Task ends the loop, and run() throws it.
     throw std::runtime_error("from the task");
@@ -78,6 +96,6 @@ int main() {
   } catch (const std::runtime_error& error) {
     CHECK(std::string(error.what()) == "from the task");
   }
-  CHECK(answered == 4);
+  CHECK(answered == 5);
   return failed;
 }

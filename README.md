@@ -190,7 +190,8 @@ return app.run();
 - A call that makes a request takes a handler for its one answer, and
   gives a `mimi::Request` to `cancel()`:
   `app.showAlert(info, [](const mimi::AlertAnsweredEvent &answer) {...})`.
-  In C++20 it's awaitable without the handler, in any coroutine;
+  In C++20 it's awaitable without the handler, in any coroutine, and
+  `.withRequest(request)` gives its handle out to cancel it from elsewhere;
   `mimi::Task` is one a handler can start, and an exception escaping it
   ends the loop and `run()` throws it:
 
