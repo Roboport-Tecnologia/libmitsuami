@@ -20,12 +20,19 @@ regenerate their headers and registry. Nothing here defines ABI code.
   copy those folders whole: which files there are depends on the features.
 - `gen/`: `libmitsuami-gen`, the wrappers' generator, a workspace member
   that `build.rs` calls and any library with extensions of its own can
-  (mitsuami-ffi's `DESIGN.md` §12b). `registry.rs` reads `mimi.xml` and
-  the fragments, `helpers.rs` writes `mitsuami_helpers.h` and a
-  `mitsuami_<extension>_helpers.h` per extension, `hpp.rs` `mitsuami.hpp`
-  (the CMake component and pkg-config module `mitsuami++`) and a
-  `mitsuami_<extension>.hpp`. Extensions' calls go through
-  `mimiGetInstanceProcAddr`. They read the registry as any binding would;
+  (mitsuami-ffi's `DESIGN.md` §12b). `src/registry.rs` reads `mimi.xml`
+  and the fragments, `src/helpers.rs` writes `mitsuami_helpers.h` and a
+  `mitsuami_<extension>_helpers.h` per extension, `src/hpp.rs`
+  `mitsuami.hpp` (the CMake component and pkg-config module `mitsuami++`)
+  and a `mitsuami_<extension>.hpp`, and `src/lib.rs` lays them out with
+  clang-format and writes them. Extensions' calls go through
+  `mimiGetInstanceProcAddr`. The core's header never names an extension:
+  an extension's classes are made with `add<T>`, not a named adder.
+  What a wrapper may do comes from registry facts, never from names:
+  `kinds=` (which classes get a call or a setter), `made=` (an extension's
+  methods and handlers), `kind=` (an output's class), `answer=` (requests),
+  `bitvalues=` (masks), `path=` (`std::filesystem::path`), and a
+  command's return type (only `MimiResult` calls are checked and thrown). They read the registry as any binding would;
   a fact it lacks is added in mitsuami-ffi-gen, not guessed here. It's a
   library: its dependencies are caret versions, unlike libmitsuami's.
 - `CMakeLists.txt` and `cmake/`, `meson.build` with `meson_options.txt` and
@@ -35,6 +42,8 @@ regenerate their headers and registry. Nothing here defines ABI code.
 - `examples/`: one hello program, and a folder per way of building it;
   `examples/counter/`, the counter written each way (on the API, with the
   helpers, in C++).
+- `tests/*.c`, `tests/*.cpp`: the wrappers' tests, which
+  `tests/build-systems.sh` builds against the installed headers and runs.
 - `tests/build-systems.sh`: the packaging test. It also builds the
   counters and runs the wrappers' tests: on Linux on a private Broadway
   display (`gtk4-broadwayd`), so nothing opens on the desktop; on macOS on
@@ -66,9 +75,11 @@ regenerate their headers and registry. Nothing here defines ABI code.
   pinned by `Cargo.lock`, until they're released, then tags. After pushing
   to either branch, `cargo update -p mitsuami-ffi -p mitsuami-extras-ffi`
   moves the lock (mitsuami-ffi-platform moves with mitsuami-ffi).
-  `c-header` takes mitsuami-ffi from `c-api` too: Cargo can't patch a git URL to another ref of the same URL, so the two must
-  agree at the source. `[patch.crates-io]` holds extras' `mitsuami` on
-  `c-api`'s; `cargo tree -i mitsuami` (extras is a default feature) must show one.
+  `c-header` takes mitsuami-ffi from `c-api` too: Cargo can't patch a git
+  URL to another ref of the same URL, so the two must agree at the
+  source. `[patch.crates-io]` holds extras' `mitsuami` on
+  `c-api`'s; `cargo tree -i mitsuami` (extras is a default feature) must
+  show one.
 - Formatting and linting: `rustfmt` and `clippy -D warnings` for the Rust,
   clang-format (Google's style, `.clang-format`) for the hand-written C and
   C++ in `examples/` and `tests/`, all three as pre-commit hooks
@@ -80,4 +91,9 @@ regenerate their headers and registry. Nothing here defines ABI code.
   wrappers are formatted and pass the analyzer through what includes them.
 - After touching the packaging, run `tests/build-systems.sh` and
   `tests/build-systems.sh --no-extras`.
+- Other sessions work beside this one: mitsuami's c-api branch has its
+  own, and the C showcase and SourceGit ports send their gaps here. A gap
+  in the C API or registry goes to the c-api session with the case and a
+  proposal; once it's pushed, move the lock, test, push, and tell whoever
+  asked.
 - Commits: imperative, plain subjects. Tags are signed.

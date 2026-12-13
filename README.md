@@ -4,8 +4,9 @@ mitsuami's C API (`mimi*`) as one shared library, packaged for CMake,
 Meson, pkg-config and plain make. The library is the core (mitsuami's
 `mitsuami-ffi`), this platform's extensions (`mitsuami-ffi-platform`:
 `MIMI_ROP_gtk_native` or `MIMI_ROP_qt_native`, `MIMI_ROP_appkit_native`,
-`MIMI_ROP_winui_native` and the GPU surfaces' handles) and
-`MIMI_ROP_extras`, mitsuami-extras' widgets, from `mitsuami-extras-ffi`.
+`MIMI_ROP_winui_native`, the GPU surfaces' handles and `MIMI_ROP_testing`,
+with which a test drives an app as its user would) and `MIMI_ROP_extras`,
+mitsuami-extras' widgets, from `mitsuami-extras-ffi`.
 Extras is built in by default, so an installed `libmitsuami.so.1` always
 holds it. Turned off (`MITSUAMI_EXTRAS=OFF`, `-Dextras=false`, `make
 EXTRAS=0`, Cargo's `--no-default-features`), the library is smaller and
@@ -22,7 +23,7 @@ development files. With `kde`, Qt 6 and Kirigami's.
 | | Linux and the BSDs | macOS | Windows |
 |---|---|---|---|
 | Library | `libmitsuami.so.<version>`, with `libmitsuami.so.<major>` and `libmitsuami.so` links | `libmitsuami.<major>.dylib` (install name `@rpath/libmitsuami.<major>.dylib`), with a `libmitsuami.dylib` link | `bin/mitsuami.dll`, and its import library `lib/mitsuami.lib` |
-| Headers | `include/mitsuami/mitsuami.h`, `mitsuami_helpers.h`, `mitsuami.hpp` (the `mitsuami++` component), a `mitsuami_rop_<name>.h` per extension (every platform's), and `mitsuami_rop_extras.h` unless extras is off | same | same |
+| Headers | `include/mitsuami/mitsuami.h` and a `mitsuami_rop_<name>.h` per extension (every platform's, and extras' unless it's off); the wrappers generated for them: `mitsuami_helpers.h`, `mitsuami.hpp` (the `mitsuami++` component), an extension's `mitsuami_rop_<name>_helpers.h` where it makes nodes or sends events, and its `mitsuami_rop_<name>.hpp` where it has enums too | same | same |
 | Registry | `share/mitsuami/registry/`: `mimi.xml` and a fragment per extension, for generating bindings | same | same |
 | CMake | `lib/cmake/mitsuami/` | same | same |
 | pkg-config | `lib/pkgconfig/mitsuami.pc` and `mitsuami++.pc` | same | same |
@@ -64,7 +65,7 @@ prints the library's API version and its extensions. Each folder in
 ### The helpers
 
 `mitsuami/mitsuami_helpers.h` is C over the API, generated here from the
-registry when the library is built (`gen/helpers.rs`). It keeps no
+registry when the library is built (`gen/src/helpers.rs`). It keeps no
 state, so its helpers mix with the `mimi*` calls one line at a time:
 
 ```c
@@ -77,11 +78,17 @@ mimiButton(column, "Click me", app);
 ```
 
 - A constructor per kind of node (`mimiButton`, `mimiWindow`,
-  `mimiScrollView`…), and `mimiColumn` and `mimiRow`. It takes the parent
+  `mimiScrollView`…), and `mimiColumn` and `mimiRow`, and one per other
+  handle a create call makes: `mimiTimer(instance, 500, .flags = …)`. It takes the parent
   (a window, the instance), then its create info's fields and its
   layout's, in order or by name, and gives the node or
   `MIMI_NULL_HANDLE`: the debug messenger says why. Every layout field
-  that isn't zero is set; change a layout later with `mimiSetLayout`.
+  that isn't zero is set (the grid cell, the aspect ratio and
+  `justifySelf` among them).
+- Layout one field at a time: `mimiSetHidden(node, MIMI_TRUE)`,
+  `mimiSetGrow`, `mimiSetWidth`, `mimiSetAspectRatio`…, one per field
+  with a mask bit of its own (`position` and `inset` share one, as a
+  grid's tracks and their count do: set those with `mimiSetLayout`).
 - A setter per property, taking its type: `mimiSetLabel(button, "Save")`,
   `mimiSetButtonRole(button, MIMI_BUTTON_ROLE_CANCEL)`, and
   `mimiSetTextf(label, MIMI_TEXT_PROPERTY_TEXT, "Clicked %u times", n)`.
@@ -90,18 +97,21 @@ mimiButton(column, "Click me", app);
 - A cast per event: `mimiEventAsClicked(event)` is the event as a
   `const MimiEventDataClicked *`, or `NULL` when it's another.
 - The two-call functions in one: `mimiGetLanguageAlloc(instance)` gives a
-  string, `mimiEnumerateChildrenAlloc(node, &count)` an array, for the app
-  to `free`.
+  string, `mimiEnumerateChildrenAlloc(node, &count)` and
+  `mimiGetRowSelectionAlloc(list, &count)` an array, for the app to `free`.
 - Menu items: `MIMI_MENU_ITEM(1, "Open", .shortcut = ...)`,
   `MIMI_MENU_SEPARATOR`, `MIMI_MENU_SUBMENU("Recent")` and
-  `MIMI_MENU_SUBMENU_END`.
+  `MIMI_MENU_SUBMENU_END`; a sidebar's `MIMI_SIDEBAR_ITEM("Button",
+  .icon = "button")` and `MIMI_SIDEBAR_SECTION("Controls", items, count)`.
 
 It's C99 (compound literals, which C++ doesn't have).
 
-Each extension that makes nodes has its constructors in a header of its
-own, `mitsuami/mitsuami_<extension>_helpers.h`, generated from its
-registry fragment. Extras' makes `mimiTextAreaROP` and
-`mimiFieldWithErrorROP`:
+Each extension that makes nodes or sends events has its helpers in a
+header of its own, `mitsuami/mitsuami_<extension>_helpers.h`, generated
+from its registry fragment: a constructor per call that makes a node, and
+a cast per event of its own (`mimiEventAsEditorExitedBTV`), which spares a
+`switch` on values that aren't `MimiStructureType`'s. Extras' makes
+`mimiTextAreaROP` and `mimiFieldWithErrorROP`:
 
 ```c
 MimiNode area;
@@ -118,7 +128,7 @@ instance is made, as for any call of its.
 
 `mitsuami/mitsuami.hpp` is to the C API what Vulkan-Hpp is to Vulkan:
 header-only C++17, generated from the registry as the helpers are
-(`gen/hpp.rs`), in the namespace `mimi`.
+(`gen/src/hpp.rs`), in the namespace `mimi`.
 
 ```cpp
 mimi::App app{{.id = "com.example.Counter", .name = "Counter"}};
@@ -149,8 +159,9 @@ return app.run();
   node whose kind is known only when it runs.
 - The calls that take a node are methods of the kinds that take them, as
   the registry says (`kinds=`): `list.setRows({1, 2, 3})`,
-  `tree.setTreeRoots(...)`, `window.centerWindow()`, and on every node
-  `parent()`, `children()` and `nodeFrame()`. A getter gives its value,
+  `tree.setTreeRoots(...)`, `window.centerWindow()`, `list.rowSelection()`,
+  and on every node `parent()`, `children()`, `nodeFrame()` and
+  `isNodeValid()`. A getter gives its value (a yes or no as a `bool`),
   an array also takes a vector, and a node a `mimi::Node`. A node a call
   always makes of one kind has that kind's class:
   `scrollView.content()` is a `mimi::Container`.
@@ -219,10 +230,14 @@ return app.run();
   failed create gives a null node, and the debug messenger says why. An
   exception thrown by a handler ends the loop and `run()` throws it.
 
-Each extension that makes nodes has its classes in a header of its own,
-`mitsuami/mitsuami_<extension>.hpp`: a class per call that makes a node,
-with the calls the registry says take that node as its methods. Extras'
-has `mimi::TextAreaROP` and `mimi::FieldWithErrorROP`:
+Each extension that makes nodes, sends events or has enums of its own has
+them in a header of its own, `mitsuami/mitsuami_<extension>.hpp`: its
+enums and flags, an alias per event (for `on<E>`), and a class per call
+that makes a node, whose base is the class of the kind it makes. The
+calls the registry says take that node are its methods (its requests with
+a handler or awaited, its paths as `std::filesystem::path`), and the
+events only its nodes send are its handlers: `editor.onEditorExited(f)`.
+Extras' has `mimi::TextAreaROP` and `mimi::FieldWithErrorROP`:
 
 ```cpp
 mimi::App app{{.id = "com.example.Notes"}, mimi::App::printMessage, {MIMI_ROP_EXTRAS_EXTENSION_NAME}};
@@ -234,7 +249,10 @@ notes.setTextAreaValue("Some text");
 
 Their calls come from `mimiGetInstanceProcAddr`, so without the extension
 a call fails with `Result::eErrorFunctionUnsupported` rather than the app
-failing to load. Link `mitsuami::mitsuami++` in CMake
+failing to load. Make one with `column.add<mimi::TextAreaROP>(...)`: an
+extension's classes can't be named methods of the core's (`addTextArea`)
+without the core's header knowing the extension. Link
+`mitsuami::mitsuami++` in CMake
 (`find_package(mitsuami COMPONENTS mitsuami++)` once installed), or ask
 pkg-config or Meson for `mitsuami++`. It's installed as a CMake component
 of its own, `mitsuami++`, so a distribution may package it apart.
@@ -345,10 +363,17 @@ scratch folder. Then it builds `hello` all six ways and runs each one:
 make and Meson through pkg-config, CMake through `find_package`,
 `add_subdirectory` and FetchContent, and Meson as a subproject. It builds
 the counters as strict C99 and C11 and as C++20, and runs
-the wrappers' tests (each makes a window and checks what the wrappers
-did): on Linux on a Broadway display, GTK's in-memory one, where
+the wrappers' tests (`tests/`: each makes a window and checks what the
+wrappers did): on Linux on a Broadway display, GTK's in-memory one, where
 `gtk4-broadwayd` is installed, and on macOS and Windows on the desktop,
-where their windows show for a moment.
+where their windows show for a moment. They are `helpers.c` (the C
+helpers), `cxx17.cpp` (C++17's chained setters), `requests.cpp` (handlers,
+awaiting, cancelling), `callbacks.cpp` (rows, cells and drawing by
+lambdas, the node methods), `embedded.cpp` (a host's loop), `paths.cpp`
+(`toApiPath` and `fromApiPath`, no display) and, with extras,
+`extras_helpers.c` and `extras.cpp`. Where clang-format and clang-tidy are
+installed it also checks the installed wrappers are formatted and that the
+examples and tests, and the wrappers they include, pass the analyzer.
 
 On Windows it runs in Git Bash with Visual Studio's environment (a
 developer prompt's, or `vcvars64.bat`'s) and Meson and pkgconf on `PATH`

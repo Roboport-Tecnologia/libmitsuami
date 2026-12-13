@@ -7,8 +7,11 @@
 //! holds, as their crates publish them (`DEP_<LINKS>_REGISTRY`):
 //!
 //! ```ignore
-//! let files = libmitsuami_gen::generate(&[&core.join("mimi.xml"), &mine.join("mimi_acme_charts.xml")]);
-//! libmitsuami_gen::write(&files, &include.join("mitsuami"), libmitsuami_gen::newest(&inputs))?;
+//! let registry = [core.join("mimi.xml"), mine.join("mimi_acme_charts.xml")];
+//! let paths: Vec<&Path> = registry.iter().map(PathBuf::as_path).collect();
+//! let files = libmitsuami_gen::generate(&paths);
+//! let date = libmitsuami_gen::newest(&registry).unwrap().max(libmitsuami_gen::modified());
+//! libmitsuami_gen::write(&files, &include.join("mitsuami"), date)?;
 //! ```
 //!
 //! It writes:
@@ -16,9 +19,17 @@
 //! - `mitsuami_helpers.h`: the C helpers over the core, without state.
 //! - `mitsuami.hpp`: the C++ wrapper over the core, header-only; its enums
 //!   hold the extensions' values too.
-//! - For each extension that makes nodes, sends events or answers requests,
-//!   `mitsuami_<extension>_helpers.h` and `mitsuami_<extension>.hpp`, beside
-//!   the extension's own `mitsuami_<extension>.h`, which they include.
+//! - For each extension that makes nodes or sends events,
+//!   `mitsuami_<extension>_helpers.h` (its constructors and event casts),
+//!   and for each with nodes, events or enums of its own,
+//!   `mitsuami_<extension>.hpp` (its enums, event aliases, and a class per
+//!   node it makes, with its methods, requests and handlers), beside the
+//!   extension's own `mitsuami_<extension>.h`, which they include.
+//!
+//! Where clang-format is installed (`CLANG_FORMAT`, or on PATH), every file
+//! comes out laid out in Google's style; without it, as generated, which
+//! compiles the same. Nothing in the core's files names an extension: an
+//! extension's classes are made with `add<T>`.
 
 use std::fs;
 use std::io::{self, Write as _};
