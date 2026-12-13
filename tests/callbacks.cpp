@@ -104,7 +104,16 @@ static void built() {
     std::vector<mimi::Node> children = column.children();
     CHECK(children.size() == 5 && children[0] == list && children[4] == drawn);
 
-    timer = app.timer(300, [&app] { app.requestExit(); });
+    // The loop ends once every builder has run, or after 5 s. A platform
+    // builds rows as it lays them out, which can take several frames: XAML
+    // had built 4 of the table's 6 cells at 300 ms.
+    timer = app.timer(
+        50,
+        [&, ticks = 0]() mutable {
+          bool done = rows >= 3 && cells >= 6 && branches >= 2 && draws >= 1;
+          if (done || ++ticks == 100) app.requestExit();
+        },
+        mimi::TimerCreateFlagBits::eRepeat);
   });
   app.run();
   CHECK(rows >= 3);
