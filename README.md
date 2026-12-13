@@ -34,7 +34,7 @@ the soname is its major: 1.x is `.so.1`. Breaking the API is a new major
 new functions come with a new minor. On macOS the library's
 compatibility version is `<major>.<minor>.0`, so an app won't load a
 release older than the one it was built against. macOS is tested
-(2026-12-12, macOS 26.7, Apple clang 21): the packaging test passes
+(2026-12-12, again 2026-12-13, macOS 26.7, Apple clang 21): the packaging test passes
 there, with and without extras, every way of building `hello`, and the
 wrappers' tests, embedded mode's included, run on AppKit.
 
