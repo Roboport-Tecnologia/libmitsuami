@@ -2,22 +2,31 @@
 
 Packaging, and the wrappers over the C API. The C API (`mimi*`, design in
 mitsuami's `crates/mitsuami-ffi/DESIGN.md`) lives in mitsuami
-(`crates/mitsuami-ffi`, `crates/mitsuami-ffi-platform`) and mitsuami-extras
-(`crates/mitsuami-extras-ffi`). Add or change functions there and
-regenerate their headers and registry. Nothing here defines ABI code.
+(`crates/mitsuami-ffi`, `crates/mitsuami-ffi-platform`); mitsuami-extras'
+(`crates/mitsuami-extras-ffi`) is a plug-in, a library of its own that
+this one loads as an app runs (`DESIGN.md` §10). Add or change functions
+there and regenerate their headers and registry. Nothing here defines ABI
+code.
 
 ## Layout
 
 - `Cargo.toml`, `src/lib.rs`: a `cdylib` named `mitsuami` that links the
-  FFI crates in and lists the extensions (`mitsuami_ffi::extensions!`).
-  One library holds them all, because two copies of mitsuami in one
-  process would be two cores. `cargo tree -i mitsuami` must show one.
+  FFI crates in and lists the extensions (`mitsuami_ffi::extensions!`):
+  the core and the platform's. One library holds them, because two
+  copies of mitsuami in one process would be two cores. `cargo tree -i
+  mitsuami` must show one. The `extras` feature links nothing: it makes
+  mitsuami-extras-ffi a dependency, so the packagings can build its
+  plug-in beside the library (`cargo build -p libmitsuami -p
+  mitsuami-extras-ffi`) and install it in `mitsuami/extensions`, where
+  the library loads plug-ins from. A plug-in has no mitsuami in it.
 - `build.rs`: sets the soname (`libmitsuami.so.<major>`), the macOS install
   name (`@rpath/libmitsuami.<major>.dylib`) and compatibility version, and
   copies each FFI crate's headers (`DEP_*_INCLUDE`) into
   `target[/<triple>]/<profile>/include/mitsuami/` and registry
   (`DEP_*_REGISTRY`) into `.../share/mitsuami/registry/`. The packagings
   copy those folders whole: which files there are depends on the features.
+  Extras' header and fragment come from its crate's folder, found with
+  `cargo metadata`: Cargo passes `DEP_*` only of crates that are linked.
 - `gen/`: `libmitsuami-gen`, the wrappers' generator, a workspace member
   that `build.rs` calls and any library with extensions of its own can
   (mitsuami-ffi's `DESIGN.md` §12b). `src/registry.rs` reads `mimi.xml`
@@ -37,8 +46,10 @@ regenerate their headers and registry. Nothing here defines ABI code.
   library: its dependencies are caret versions, unlike libmitsuami's.
 - `CMakeLists.txt` and `cmake/`, `meson.build` with `meson_options.txt` and
   `include/meson.build`, `Makefile`, `mitsuami.pc.in`: the three
-  packagings. Each runs Cargo, then renames the library and adds the links.
-  Meson does this through `packaging/stage.py`.
+  packagings. Each runs Cargo, then renames the library and adds the links,
+  and puts the plug-ins it built in `lib/mitsuami/extensions` (staged
+  beside the built library too, so what runs before an install finds
+  them). Meson does this through `packaging/stage.py`.
 - `examples/`: one hello program, and a folder per way of building it;
   `examples/counter/`, the counter written each way (on the API, with the
   helpers, in C++).
@@ -75,11 +86,8 @@ regenerate their headers and registry. Nothing here defines ABI code.
   pinned by `Cargo.lock`, until they're released, then tags. After pushing
   to either branch, `cargo update -p mitsuami-ffi -p mitsuami-extras-ffi`
   moves the lock (mitsuami-ffi-platform moves with mitsuami-ffi).
-  `c-header` takes mitsuami-ffi from `c-api` too: Cargo can't patch a git
-  URL to another ref of the same URL, so the two must agree at the
-  source. `[patch.crates-io]` holds extras' `mitsuami` on
-  `c-api`'s; `cargo tree -i mitsuami` (extras is a default feature) must
-  show one.
+  Extras is a plug-in on mitsuami-sys alone, so it brings no mitsuami of
+  its own into the graph: `cargo tree -i mitsuami` must show one.
 - Formatting and linting: `rustfmt` and `clippy -D warnings` for the Rust,
   clang-format (Google's style, `.clang-format`) for the hand-written C and
   C++ in `examples/` and `tests/`, all three as pre-commit hooks

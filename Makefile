@@ -23,10 +23,16 @@ VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 SOVERSION := $(firstword $(subst ., ,$(VERSION)))
 
 FEATURES :=
-# mitsuami-extras' widgets (MIMI_ROP_extras), unless EXTRAS=0.
+# What Cargo builds: the library, and the plug-ins installed beside it.
+PACKAGES := -p libmitsuami
+PLUGINS :=
+# mitsuami-extras' widgets (MIMI_ROP_extras), unless EXTRAS=0: a plug-in,
+# which the library loads from mitsuami/extensions beside it.
 EXTRAS ?= 1
 ifeq ($(EXTRAS),1)
 FEATURES += extras
+PACKAGES += -p mitsuami-extras-ffi
+PLUGINS += mitsuami_extras
 endif
 ifeq ($(KDE),1)
 FEATURES += kde
@@ -45,10 +51,12 @@ STAGE ?= build
 ifeq ($(shell uname -s),Darwin)
 LIB := libmitsuami.$(SOVERSION).dylib
 CARGO_LIB := libmitsuami.dylib
+PLUGIN_FILES := $(patsubst %,lib%.dylib,$(PLUGINS))
 LINKS := libmitsuami.dylib:$(LIB)
 else
 LIB := libmitsuami.so.$(VERSION)
 CARGO_LIB := libmitsuami.so
+PLUGIN_FILES := $(patsubst %,lib%.so,$(PLUGINS))
 LINKS := libmitsuami.so.$(SOVERSION):$(LIB) libmitsuami.so:libmitsuami.so.$(SOVERSION)
 endif
 LINK_NAMES := $(foreach l,$(LINKS),$(firstword $(subst :, ,$(l))))
@@ -61,11 +69,14 @@ all: cargo $(STAGE)/mitsuami.pc $(STAGE)/mitsuami++.pc
 
 # Cargo decides what's stale, so it runs every time.
 cargo:
-	CARGO_TARGET_DIR=$(CARGO_DIR) $(CARGO) build --profile $(PROFILE) \
+	CARGO_TARGET_DIR=$(CARGO_DIR) $(CARGO) build $(PACKAGES) --profile $(PROFILE) \
 		--no-default-features --features "$(subst $(space),$(comma),$(strip $(FEATURES)))"
 	@mkdir -p $(STAGE)/lib $(STAGE)/include $(STAGE)/share/mitsuami
 	cp -p $(BUILT)/$(CARGO_LIB) $(STAGE)/lib/$(LIB)
 	$(call make_links,$(STAGE)/lib)
+	rm -rf $(STAGE)/lib/mitsuami
+	@mkdir -p $(STAGE)/lib/mitsuami/extensions
+	$(foreach f,$(PLUGIN_FILES),cp -p $(BUILT)/$(f) $(STAGE)/lib/mitsuami/extensions/;)
 	rm -rf $(STAGE)/include/mitsuami $(STAGE)/share/mitsuami/registry
 	cp -pR $(BUILT)/include/mitsuami $(STAGE)/include/
 	cp -pR $(BUILT)/share/mitsuami/registry $(STAGE)/share/mitsuami/
@@ -82,12 +93,16 @@ install: all
 		$(DESTDIR)$(DATADIR)/mitsuami/registry
 	$(INSTALL) -m 755 $(STAGE)/lib/$(LIB) $(DESTDIR)$(LIBDIR)/$(LIB)
 	$(call make_links,$(DESTDIR)$(LIBDIR))
+	$(INSTALL) -d $(DESTDIR)$(LIBDIR)/mitsuami/extensions
+	$(foreach f,$(PLUGIN_FILES),$(INSTALL) -m 755 $(STAGE)/lib/mitsuami/extensions/$(f) $(DESTDIR)$(LIBDIR)/mitsuami/extensions/;)
 	$(INSTALL) -m 644 $(STAGE)/include/mitsuami/* $(DESTDIR)$(INCLUDEDIR)/mitsuami/
 	$(INSTALL) -m 644 $(STAGE)/share/mitsuami/registry/* $(DESTDIR)$(DATADIR)/mitsuami/registry/
 	$(INSTALL) -m 644 $(STAGE)/mitsuami.pc $(STAGE)/mitsuami++.pc $(DESTDIR)$(LIBDIR)/pkgconfig/
 
 uninstall:
 	rm -f $(DESTDIR)$(LIBDIR)/$(LIB) $(addprefix $(DESTDIR)$(LIBDIR)/,$(LINK_NAMES))
+	rm -f $(addprefix $(DESTDIR)$(LIBDIR)/mitsuami/extensions/,$(PLUGIN_FILES))
+	-rmdir $(DESTDIR)$(LIBDIR)/mitsuami/extensions $(DESTDIR)$(LIBDIR)/mitsuami 2>/dev/null
 	rm -rf $(DESTDIR)$(INCLUDEDIR)/mitsuami $(DESTDIR)$(DATADIR)/mitsuami
 	rm -f $(DESTDIR)$(LIBDIR)/pkgconfig/mitsuami.pc $(DESTDIR)$(LIBDIR)/pkgconfig/mitsuami++.pc
 

@@ -37,17 +37,14 @@ fn main() {
     }
 
     // The headers and registries of the crates this library is made of:
-    // the core's, the platform extensions' and, with the feature, extras'.
-    // Every platform's headers are there, as Vulkan's are: they need no
-    // platform headers, and which extensions a library has is asked at run
-    // time (`mimiEnumerateInstanceExtensionProperties`).
-    let mut crates = vec![
+    // the core's and the platform extensions'. Every platform's headers
+    // are there, as Vulkan's are: they need no platform headers, and which
+    // extensions a library has is asked at run time
+    // (`mimiEnumerateInstanceExtensionProperties`).
+    let crates = [
         ("mitsuami-ffi", "MITSUAMI"),
         ("mitsuami-ffi-platform", "MITSUAMI_PLATFORM"),
     ];
-    if env::var_os("CARGO_FEATURE_EXTRAS").is_some() {
-        crates.push(("mitsuami-extras-ffi", "MITSUAMI_EXTRAS"));
-    }
     let profile = profile_dir();
     let include = profile.join("include").join("mitsuami");
     let registry = profile.join("share").join("mitsuami").join("registry");
@@ -63,6 +60,14 @@ fn main() {
         };
         headers.extend(files(&dir("INCLUDE").join("mitsuami"), "h"));
         fragments.extend(files(&dir("REGISTRY"), "xml"));
+    }
+    // With the feature, extras' too: a plug-in, built beside the library
+    // (`cargo build -p mitsuami-extras-ffi`) and not linked into it, so
+    // Cargo passes this script nothing of it. Its folder has them.
+    if env::var_os("CARGO_FEATURE_EXTRAS").is_some() {
+        let extras = package_dir("mitsuami-extras-ffi");
+        headers.extend(files(&extras.join("include").join("mitsuami"), "h"));
+        fragments.extend(files(&extras.join("registry"), "xml"));
     }
     // The wrappers, from the registry alone (mitsuami-ffi's DESIGN.md §12b),
     // by libmitsuami-gen, which any library's build script can use too.
@@ -214,30 +219,32 @@ fn profile_dir() -> PathBuf {
     dir
 }
 
+/// The folder of `package`, one of this crate's dependencies: its
+/// `Cargo.toml`'s, from `cargo metadata`.
+fn package_dir(package: &str) -> PathBuf {
+    let json = metadata(&[]);
+    // A package starts with its name and version; a dependency on it has
+    // its name too, then where it's from.
+    let named = format!("\"name\":\"{package}\",\"version\":");
+    let at = json
+        .find(&named)
+        .unwrap_or_else(|| panic!("{package} in cargo metadata"));
+    // A package's fields come in one order: its name, then its manifest.
+    let key = "\"manifest_path\":\"";
+    let start = at + json[at..].find(key).expect("its manifest_path") + key.len();
+    let end = start + json[start..].find('"').expect("the string's end");
+    // JSON doubles Windows' backslashes.
+    let manifest = PathBuf::from(json[start..end].replace("\\\\", "\\"));
+    manifest
+        .parent()
+        .expect("a manifest's folder")
+        .to_path_buf()
+}
+
 fn target_dir() -> PathBuf {
-    let cargo = env::var("CARGO").expect("CARGO");
-    let manifest =
-        Path::new(&env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR")).join("Cargo.toml");
-    let output = std::process::Command::new(cargo)
-        .args([
-            "metadata",
-            "--format-version",
-            "1",
-            "--no-deps",
-            "--offline",
-            "--manifest-path",
-        ])
-        .arg(&manifest)
-        .output()
-        .expect("run cargo metadata");
-    assert!(
-        output.status.success(),
-        "cargo metadata: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    let json = metadata(&["--no-deps"]);
     // Its JSON has one "target_directory" string; reading it by hand keeps
     // the build script free of dependencies.
-    let json = String::from_utf8(output.stdout).expect("UTF-8 metadata");
     let key = "\"target_directory\":\"";
     let start = json.find(key).expect("target_directory in cargo metadata") + key.len();
     let end = start
@@ -262,4 +269,24 @@ fn write(to: &Path, text: &[u8], modified: SystemTime) -> bool {
         .and_then(|f| f.set_modified(modified))
         .unwrap_or_else(|e| panic!("date {}: {e}", to.display()));
     true
+}
+
+/// `cargo metadata`'s JSON for this crate, with `args`.
+fn metadata(args: &[&str]) -> String {
+    let cargo = env::var("CARGO").expect("CARGO");
+    let manifest =
+        Path::new(&env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let output = std::process::Command::new(cargo)
+        .args(["metadata", "--format-version", "1", "--offline"])
+        .args(args)
+        .arg("--manifest-path")
+        .arg(&manifest)
+        .output()
+        .expect("run cargo metadata");
+    assert!(
+        output.status.success(),
+        "cargo metadata: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).expect("UTF-8 metadata")
 }

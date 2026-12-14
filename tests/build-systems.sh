@@ -7,7 +7,8 @@
 #
 #   tests/build-systems.sh [--no-extras] [scratch folder]
 #
-# The library holds extras unless --no-extras, as it's built by default.
+# Extras' plug-in is built and installed beside the library unless
+# --no-extras, as by default: the library loads it as a program runs.
 #
 # Linux, macOS and Windows. On Windows, run it in Git Bash with Visual
 # Studio's environment (a developer prompt's, or vcvars64.bat's), and
@@ -118,12 +119,22 @@ check_install() {
         "$registry/mimi.xml" "$registry/mimi_rop_wayland_surface.xml"; do
         [ -f "$f" ] || fail "$prefix: no $f"
     done
+    # Plug-ins go beside the library, where it looks: with the DLL on Windows.
+    if [ $windows = 1 ]; then
+        plugin=$prefix/bin/mitsuami/extensions/mitsuami_extras.dll
+    elif [ "$(uname -s)" = Darwin ]; then
+        plugin=$lib/mitsuami/extensions/libmitsuami_extras.dylib
+    else
+        plugin=$lib/mitsuami/extensions/libmitsuami_extras.so
+    fi
     if [ $extras = 1 ]; then
+        [ -f "$plugin" ] || fail "$prefix: no $plugin"
         [ -f "$include/mitsuami_rop_extras.h" ] || fail "$prefix: no mitsuami_rop_extras.h"
         [ -f "$registry/mimi_rop_extras.xml" ] || fail "$prefix: no mimi_rop_extras.xml"
         [ -f "$include/mitsuami_rop_extras_helpers.h" ] || fail "$prefix: no mitsuami_rop_extras_helpers.h"
         [ -f "$include/mitsuami_rop_extras.hpp" ] || fail "$prefix: no mitsuami_rop_extras.hpp"
     else
+        [ ! -e "$plugin" ] || fail "$prefix: $plugin without extras"
         [ ! -e "$include/mitsuami_rop_extras.h" ] || fail "$prefix: mitsuami_rop_extras.h without extras"
         [ ! -e "$registry/mimi_rop_extras.xml" ] || fail "$prefix: mimi_rop_extras.xml without extras"
         [ ! -e "$include/mitsuami_rop_extras_helpers.h" ] || fail "$prefix: mitsuami_rop_extras_helpers.h without extras"

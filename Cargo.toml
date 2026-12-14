@@ -21,22 +21,27 @@ name = "mitsuami"
 crate-type = ["cdylib"]
 
 [features]
-# libmitsuami is the core, the platform extensions and extras: built with
-# its defaults, libmitsuami.so.1 always holds MIMI_ROP_extras, so an app can
-# count on it. Leaving it out (--no-default-features) makes a smaller
-# library, which apps find without it at run time.
+# libmitsuami is the core and the platform extensions. Every other
+# extension is a plug-in: a library of its own that this one loads as the
+# app runs, from mitsuami/extensions beside it (mitsuami-ffi's DESIGN.md
+# §10). With its defaults, extras' plug-in (MIMI_ROP_extras) is built with
+# the library and installed there, so an app finds it unless whoever
+# packaged the library left it out, and its header and wrappers are among
+# the library's. Leaving it out (--no-default-features) leaves those out.
 default = ["extras"]
-# mitsuami-extras' widgets (MIMI_ROP_extras): an extension has to be in
-# mitsuami's library, as two copies of mitsuami in one process would be two
-# cores.
+# mitsuami-extras' plug-in: built beside the library
+# (`cargo build -p libmitsuami -p mitsuami-extras-ffi`), never linked into
+# it.
 extras = ["dep:mitsuami-extras-ffi"]
 # Qt Quick and Kirigami instead of GTK 4 on Linux (MIMI_ROP_qt_native in
 # place of MIMI_ROP_gtk_native).
-kde = ["mitsuami-ffi/kde", "mitsuami-ffi-platform/kde", "mitsuami-extras-ffi?/kde"]
+kde = ["mitsuami-ffi/kde", "mitsuami-ffi-platform/kde"]
 
 # Exact versions: libmitsuami is shipped as a binary. The C API isn't
 # released yet: it comes from mitsuami's c-api branch and extras' c-header
-# branch (which builds on c-api), pinned by Cargo.lock. Tags once released.
+# branch, pinned by Cargo.lock. Tags once released. Extras is a plug-in on
+# the C API alone (mitsuami-sys), with no mitsuami of its own, so the
+# library's is the one core whatever extras was built against.
 [dependencies]
 mitsuami-ffi = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch = "c-api" }
 mitsuami-ffi-platform = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch = "c-api" }
@@ -45,10 +50,6 @@ mitsuami-extras-ffi = { git = "https://github.com/Roboport-Tecnologia/mitsuami-e
 # Generates the wrappers from the registry: this repository's own crate.
 [build-dependencies]
 libmitsuami-gen = { path = "gen" }
-
-# extras asks for mitsuami from crates.io: this holds it on c-api's.
-[patch.crates-io]
-mitsuami = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch = "c-api" }
 
 [profile.release]
 lto = "thin"

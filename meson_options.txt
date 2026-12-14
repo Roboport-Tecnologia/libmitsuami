@@ -1,5 +1,5 @@
 option('extras', type: 'boolean', value: true,
-  description: 'mitsuami-extras widgets (MIMI_ROP_extras), in the same library')
+  description: 'mitsuami-extras widgets (MIMI_ROP_extras): a plug-in, installed beside the library')
 option('kde', type: 'boolean', value: false,
   description: 'Qt Quick and Kirigami instead of GTK 4 on Linux')
 option('cargo_profile', type: 'string', value: 'release',

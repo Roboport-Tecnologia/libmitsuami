@@ -38,13 +38,12 @@ int main() {
 ## libmitsuami, not mitsuami-ffi
 
 The API is implemented in Rust, in mitsuami's `mitsuami-ffi` crate (and
-`mitsuami-ffi-platform`, each platform's extensions) and
-mitsuami-extras' `mitsuami-extras-ffi`. Those are Rust crates, not
-libraries a C program can link, and their headers are the raw API only.
-Build against libmitsuami instead: it builds them into one library, the
-only copy of mitsuami in the process (two would be two cores), gives it
-a soname and version, generates the C and C++ wrappers, and installs it
-all. For what each call means, read `mitsuami-ffi`'s README
+`mitsuami-ffi-platform`, each platform's extensions). Those are Rust
+crates, not libraries a C program can link, and their headers are the raw
+API only. Build against libmitsuami instead: it builds them into one
+library, the only copy of mitsuami in the process (two would be two
+cores), gives it a soname and version, generates the C and C++ wrappers,
+and installs it all. For what each call means, read `mitsuami-ffi`'s README
 (`crates/mitsuami-ffi/README.md` in mitsuami) and its design in
 `DESIGN.md` beside it.
 
@@ -74,11 +73,26 @@ The core (`mitsuami-ffi`), this platform's extensions
 (`mitsuami-ffi-platform`: `MIMI_ROP_gtk_native` or `MIMI_ROP_qt_native`,
 `MIMI_ROP_appkit_native`, `MIMI_ROP_winui_native`, the GPU surfaces'
 handles and `MIMI_ROP_testing`, with which a test drives an app as its
-user would) and `MIMI_ROP_extras`, mitsuami-extras' widgets, from
-`mitsuami-extras-ffi`. Extras is built in by default, so an installed
-`libmitsuami.so.1` always holds it. Turned off (`MITSUAMI_EXTRAS=OFF`,
-`-Dextras=false`, `make EXTRAS=0`, Cargo's `--no-default-features`), the
-library is smaller and apps find it missing at run time.
+user would). That's all the library holds.
+
+Every other extension is a plug-in: a library of its own, written on the
+C API alone, which libmitsuami loads as an app runs, from the folders of
+`MIMI_EXTENSION_PATH` and then from `mitsuami/extensions` beside itself
+(`lib/mitsuami/extensions`; on Windows `bin/mitsuami/extensions`, with
+the DLL). Installing one is putting its file there, and taking it out is
+removing it: libmitsuami isn't rebuilt, and an app asks which extensions
+there are (`mimiEnumerateInstanceExtensionProperties`) and enables those
+it needs. An app that ships a plug-in elsewhere loads it itself
+(`mimiLoadExtensionLibrary`).
+
+`MIMI_ROP_extras`, mitsuami-extras' widgets, is one, from
+`mitsuami-extras-ffi`. It's built with libmitsuami and installed beside
+it by default, with its header and wrappers, so an install has it unless
+it's turned off (`MITSUAMI_EXTRAS=OFF`, `-Dextras=false`, `make
+EXTRAS=0`, Cargo's `--no-default-features`), or whoever packages
+libmitsuami puts `mitsuami/extensions/libmitsuami_extras.so` in a package
+of its own. bemtvi's editor (`MIMI_BTV_editor`, `libmimi_btv`) is
+another, which bemtvi ships.
 
 ## What gets installed
 
@@ -86,6 +100,7 @@ library is smaller and apps find it missing at run time.
 |---|---|---|---|
 | Library | `libmitsuami.so.<version>`, with `libmitsuami.so.<major>` and `libmitsuami.so` links | `libmitsuami.<major>.dylib` (install name `@rpath/libmitsuami.<major>.dylib`), with a `libmitsuami.dylib` link | `bin/mitsuami.dll`, and its import library `lib/mitsuami.lib` |
 | Headers | `include/mitsuami/mitsuami.h` and a `mitsuami_rop_<name>.h` per extension (every platform's, and extras' unless it's off); the wrappers generated for them: `mitsuami_helpers.h`, `mitsuami.hpp` (the `mitsuami++` component), an extension's `mitsuami_rop_<name>_helpers.h` where it makes nodes or sends events, and its `mitsuami_rop_<name>.hpp` where it has enums too | same | same |
+| Plug-ins | `lib/mitsuami/extensions/libmitsuami_extras.so`, unless extras is off: where the library looks for any | `lib/mitsuami/extensions/libmitsuami_extras.dylib` | `bin/mitsuami/extensions/mitsuami_extras.dll` |
 | Registry | `share/mitsuami/registry/`: `mimi.xml` and a fragment per extension, for generating bindings | same | same |
 | CMake | `lib/cmake/mitsuami/` | same | same |
 | pkg-config | `lib/pkgconfig/mitsuami.pc` and `mitsuami++.pc` | same | same |
