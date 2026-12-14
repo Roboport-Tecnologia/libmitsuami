@@ -2378,7 +2378,8 @@ public:
     }
 
     /** Makes the instance from all of its create info: its flags (`eEmbedded`, for a host
-        that owns the loop), icon and extensions. The event callback and its `userData` are
+        that owns the loop, with `eRunsWithoutWindows` if it has no window when the instance
+        is ready, as an embedded instance without one ends then), icon and extensions. The event callback and its `userData` are
         the App's, whatever `info` says, and `applicationInfo.apiVersion` is this header's if
         it's 0. */
     explicit App(const InstanceCreateInfo &info, MessageCallback onMessage = printMessage)
