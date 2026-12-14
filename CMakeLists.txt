@@ -138,6 +138,8 @@ if(WIN32)
 endif()
 add_dependencies(mitsuami mitsuami_cargo)
 add_library(mitsuami::mitsuami ALIAS mitsuami)
+# Where the plug-ins sit, for mitsuami_copy_runtime.
+set_target_properties(mitsuami PROPERTIES MITSUAMI_EXTENSIONS_DIR "${_stage}/lib/mitsuami/extensions")
 # mitsuami.hpp, header-only: C++17 over the same library.
 add_library(mitsuami_cxx INTERFACE)
 target_link_libraries(mitsuami_cxx INTERFACE mitsuami)

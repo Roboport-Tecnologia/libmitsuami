@@ -357,6 +357,11 @@ target_link_libraries(app PRIVATE mitsuami::mitsuami)
 mitsuami_copy_runtime(app)               # puts the DLL next to app on Windows
 ```
 
+On Windows, `mitsuami_copy_runtime` also copies the plug-ins
+(`mitsuami/extensions`) next to the program. That copy is untested
+(2026-12-14): only CMake's configure on Linux has run, where the helper
+does nothing.
+
 Installed:
 
 ```sh
