@@ -222,7 +222,11 @@ fn profile_dir() -> PathBuf {
 /// The folder of `package`, one of this crate's dependencies: its
 /// `Cargo.toml`'s, from `cargo metadata`.
 fn package_dir(package: &str) -> PathBuf {
-    let json = metadata(&[]);
+    // The packages of the platform being built for, which the build has
+    // already fetched: unfiltered, Cargo wants every platform's, and
+    // offline it fails on any it never downloaded (GTK's, on a Mac).
+    let target = env::var("TARGET").expect("TARGET");
+    let json = metadata(&["--filter-platform", &target]);
     // A package starts with its name and version; a dependency on it has
     // its name too, then where it's from.
     let named = format!("\"name\":\"{package}\",\"version\":");
