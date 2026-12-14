@@ -249,6 +249,12 @@ return app.run();
   whose values each name their kinds has a method per value on those kinds'
   classes: `menuButton.setButtonMenu(items)` on menu and split buttons,
   `node.setContextMenu(items)` on any (`mimiSetMenu`'s `MimiMenuTarget`).
+- The calls that take the instance are the App's methods, made the same
+  way: `app.setLanguage("pt")`, `app.language()`, `app.translate(...)`,
+  `app.setTray(info)`, `app.platformMetrics()`, `app.instanceTime()`,
+  `app.workArea(window)`. Not those that take a callback (listeners,
+  posted callbacks): the App owns the instance's, and `app.on<E>(f)`
+  hears what a listener would.
 - `enum class` for enums, each value after an `e` as in Vulkan-Hpp
   (`mimi::Spacing::eMd`, `mimi::Result::eSuccess`), so platform macros
   such as X11's `Success` and `None` can't meet them; `mimi::Flags` for
@@ -265,7 +271,10 @@ return app.run();
   path fields, whose string must outlive the struct.
 - The calls that take nothing are functions of the namespace:
   `mimi::getToolkit()` (a `mimi::Toolkit`: which toolkit the library was
-  built for, to pick icon names by) and `mimi::getApiVersion()`.
+  built for, to pick icon names by) and `mimi::getApiVersion()`. So are
+  the C API's helpers, with its enums: `mimi::lengthPercent(50)`,
+  `mimi::lengthSpacing(mimi::Spacing::eMd)`,
+  `mimi::colorSemantic(mimi::SemanticColor::eAccent)`.
 - `mimi::Timer`, from `app.timer(ms, f)`, stops when it's destroyed.
 - Lists, tables and trees build their rows with a lambda, and a drawn
   widget draws with one on a `mimi::Canvas`. The App keeps each until its

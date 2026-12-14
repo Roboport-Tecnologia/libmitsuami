@@ -1,7 +1,8 @@
 // mitsuami.hpp in C++17, where structs are filled by chained setters: built
 // and run by tests/build-systems.sh on a Broadway display: it makes a window
 // and exits on a timer. It exercises what the counter
-// doesn't: events with their data, timers, flags and the other create calls.
+// doesn't: events with their data, timers, flags, the other create calls, the
+// instance's calls as the App's methods and the registry's helpers.
 #include <string>
 
 // Xlib first, as an app on MIMI_ROP_xlib_surface may have it: its macros
@@ -19,6 +20,7 @@ int main() {
   info.setId("com.example.Cxx17").setName("C++17");
   mimi::App app(info);
   mimi::Timer timer;
+  bool failed = false;
   app.onReady([&] {
     auto window =
         app.window(mimi::WindowCreateInfo()
@@ -39,13 +41,26 @@ int main() {
     mimi::Container content = scroll.content();
     content.add<mimi::Select>().setOptions({"One", "Two"});
     row.onNodeDestroyed([] {});
+    // The instance's calls as the App's methods, and getters that fill
+    // their struct's type: each throws if its call fails.
+    (void)app.platformMetrics();
+    (void)app.instanceTime();
+    (void)app.language();
+    (void)app.isExtensionEnabled("MIMI_ROP_testing");
+    // The registry's helpers, with C++ enums.
+    row.add<mimi::Container>(
+        mimi::Layout().width(mimi::lengthPercent(50)).grow(1));
+    MimiColor accent = mimi::colorSemantic(mimi::SemanticColor::eLabel);
+    if (accent.semantic != MIMI_SEMANTIC_COLOR_LABEL) failed = true;
+    if (row.layout().direction != MIMI_LAYOUT_DIRECTION_ROW) failed = true;
     timer = app.timer(
         50, [&app] { app.requestExit(); }, mimi::TimerCreateFlagBits::eRepeat);
   });
   app.on<mimi::WindowCloseRequestedEvent>(
       [](const mimi::WindowCloseRequestedEvent&) {});
   try {
-    return app.run();
+    int code = app.run();
+    return failed ? 1 : code;
   } catch (const mimi::Error& error) {
     return error.result() == mimi::Result::eSuccess ? 0 : 1;
   }

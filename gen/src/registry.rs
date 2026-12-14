@@ -193,6 +193,23 @@ pub struct Registry {
     /// Each flags type and the enum of its bits (`bitvalues`):
     /// `MimiLayoutFlags`, `MimiLayoutFlagBits`.
     pub bitmasks: Vec<(String, String)>,
+    /// The inline functions the header defines (`<helpers>`), which make a
+    /// value: `mimiLengthPoints`.
+    pub helpers: Vec<Helper>,
+}
+
+/// A helper the registry defines: a function that makes a `returns` from
+/// its parameters.
+#[derive(Clone, Debug)]
+pub struct Helper {
+    /// `mimiLengthPoints`.
+    pub name: String,
+    /// `MimiLength`.
+    pub returns: String,
+    pub comment: String,
+    pub params: Vec<Decl>,
+    /// From `mimi.xml`, not an extension's fragment.
+    pub core: bool,
 }
 
 /// An extension a fragment describes.
@@ -290,6 +307,23 @@ impl Registry {
                     answer: command.attribute("answer").map(str::to_string),
                     core,
                     params: children(command, "param").map(decl).collect(),
+                });
+            }
+        }
+        for helpers in children(root, "helpers") {
+            for helper in children(helpers, "helper") {
+                self.helpers.push(Helper {
+                    name: helper
+                        .attribute("name")
+                        .expect("a helper's name")
+                        .to_string(),
+                    returns: helper
+                        .attribute("returns")
+                        .expect("a helper's returns")
+                        .to_string(),
+                    comment: helper.attribute("comment").unwrap_or_default().to_string(),
+                    params: children(helper, "param").map(decl).collect(),
+                    core,
                 });
             }
         }

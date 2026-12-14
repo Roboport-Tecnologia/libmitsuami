@@ -36,6 +36,7 @@ impl Gen<'_> {
         g.enums();
         g.out.push_str(RESULT);
         g.globals();
+        g.helpers();
         g.line("// Structs. Those the app fills set their own `type`, so designated initialisers (C++20)");
         g.line("// need only the fields; in C++17, chained setters. Each converts to the C struct it is");
         g.line("// laid out as.\n");
@@ -46,8 +47,10 @@ impl Gen<'_> {
         g.out.push_str(NODE_HEAD);
         g.kinds();
         let (app_requests, definitions) = g.requests();
+        let app_methods = g.app_methods();
         g.out.push_str(
-            &APP.replace("/*@APP_REQUESTS@*/\n", &app_requests)
+            &APP.replace("/*@APP_METHODS@*/\n", &app_methods)
+                .replace("/*@APP_REQUESTS@*/\n", &app_requests)
                 .replace("/*@REQUEST_DEFINITIONS@*/\n", &definitions),
         );
         g.out.push_str("} // namespace mimi\n\n#endif\n");
@@ -91,6 +94,32 @@ impl Gen<'_> {
                 ),
                 None => format!("inline {ret} {method}() noexcept {{ return {name}(); }}"),
             });
+        }
+        self.line("");
+    }
+
+    /// The registry's helpers (`<helpers>`), as functions of the namespace
+    /// without their prefix (`mimi::lengthPercent(50)`), taking an enum as
+    /// its `enum class`.
+    fn helpers(&mut self) {
+        let helpers: Vec<crate::registry::Helper> =
+            self.r.helpers.iter().filter(|h| h.core).cloned().collect();
+        if helpers.is_empty() {
+            return;
+        }
+        self.line("// The values the C API's helpers make.\n");
+        for h in helpers {
+            let short = h.name.strip_prefix("mimi").expect("a helper's prefix");
+            let name = self.name(&format!("{}{}", short[..1].to_lowercase(), &short[1..]));
+            let (decls, args) = self.cpp_params(&h.params);
+            self.line(format!(
+                "/** {comment} (`{c}`). */\ninline {ret} {name}({decls}) noexcept {{ return {c}({args}); }}",
+                comment = h.comment.trim_end_matches('.'),
+                c = h.name,
+                ret = h.returns,
+                decls = decls.join(", "),
+                args = args.join(", ")
+            ));
         }
         self.line("");
     }
@@ -1059,6 +1088,29 @@ impl Gen<'_> {
         out
     }
 
+    /// The instance's calls as the App's methods (`app.setLanguage("pt")`,
+    /// `app.instanceTime()`), made as a node's are. Not those the App has
+    /// by hand (its template names them), those that make something (as a
+    /// window, through its class), those that ask (its requests), and those
+    /// that take a callback: the App owns the instance's, and its handlers
+    /// hear what a listener would.
+    fn app_methods(&self) -> String {
+        let mut out = String::new();
+        for c in self.r.commands.iter().filter(|c| {
+            c.core
+                && c.answer.is_none()
+                && !c.name.starts_with("mimiCreate")
+                && !APP.contains(&format!("{}(", c.name))
+                && !c.params.iter().any(|p| p.base.starts_with("PFN_"))
+                && c.params
+                    .first()
+                    .is_some_and(|p| p.base == "MimiInstance" && !p.pointer())
+        }) {
+            self.method(&mut out, c, "instance_", "const_cast<App &>(*this)");
+        }
+        out
+    }
+
     /// A call whose node is followed by an enum whose values say the kinds
     /// that take each (`mimiSetMenu`'s `MimiMenuTarget`): a method per value,
     /// on the classes of its kinds, named for its verb and the value
@@ -1124,6 +1176,12 @@ impl Gen<'_> {
     }
 
     fn node_method(&self, out: &mut String, c: &crate::registry::Command) {
+        self.method(out, c, "handle()", "app()");
+    }
+
+    /// A method for call `c`, on the class whose handle `this` is (a
+    /// node's `handle()`, the App's `instance_`), `app` its App.
+    fn method(&self, out: &mut String, c: &crate::registry::Command, this: &str, app: &str) {
         let rest = &c.params[1..];
         let name = c.name.strip_prefix("mimi").expect("mimi…");
         // A call that answers yes or no (mimiIsNodeValid): a bool method. One
@@ -1133,7 +1191,7 @@ impl Gen<'_> {
             let method = name[..1].to_ascii_lowercase() + &name[1..];
             let _ = writeln!(
                 out,
-                "    /** `{0}`. */\n    bool {method}() const {{ return {0}(handle()) != MIMI_FALSE; }}",
+                "    /** `{0}`. */\n    bool {method}() const {{ return {0}({this}) != MIMI_FALSE; }}",
                 c.name
             );
             return;
@@ -1160,13 +1218,23 @@ impl Gen<'_> {
                 format!("{}, ", ins.join(", "))
             };
             let (ret, elem, convert) = match array.base.as_str() {
-                "char" => ("std::string".to_string(), "char".to_string(), "std::string(items_.data(), count_ ? count_ - 1 : 0)".to_string()),
+                "char" => (
+                    "std::string".to_string(),
+                    "char".to_string(),
+                    "std::string(items_.data(), count_ ? count_ - 1 : 0)".to_string(),
+                ),
                 "MimiNode" => (
                     "std::vector<Node>".to_string(),
                     "MimiNode".to_string(),
-                    "[&] { std::vector<Node> nodes_; for (MimiNode handle_ : items_) nodes_.emplace_back(app(), handle_); return nodes_; }()".to_string(),
+                    format!(
+                        "[&] {{ std::vector<Node> nodes_; for (MimiNode handle_ : items_) nodes_.emplace_back({app}, handle_); return nodes_; }}()"
+                    ),
                 ),
-                other => (format!("std::vector<{other}>"), other.to_string(), "items_".to_string()),
+                other => (
+                    format!("std::vector<{other}>"),
+                    other.to_string(),
+                    "items_".to_string(),
+                ),
             };
             let init = self
                 .r
@@ -1184,12 +1252,12 @@ impl Gen<'_> {
         uint32_t count_ = 0;
         std::vector<{elem}> items_;
         for (;;) {{
-            MimiResult result_ = {cmd}(handle(), {pre}0, &count_, nullptr);
+            MimiResult result_ = {cmd}({this}, {pre}0, &count_, nullptr);
             detail::check(result_, \"{cmd}\");
             if (MIMI_FAILED(result_))
                 return {{}};
             items_.assign(count_, {elem}{{}});
-{init}            result_ = {cmd}(handle(), {pre}count_, &count_, items_.data());
+{init}            result_ = {cmd}({this}, {pre}count_, &count_, items_.data());
             if (result_ != MIMI_ERROR_SIZE_INSUFFICIENT)
                 break;
         }}
@@ -1227,7 +1295,7 @@ impl Gen<'_> {
             return; // outputs it can't give back: the C call stays the way
         }
         let (decls, args) = self.cpp_params(inputs);
-        let args = std::iter::once("handle()".to_string())
+        let args = std::iter::once(this.to_string())
             .chain(args)
             .collect::<Vec<_>>();
         if let Some(o) = output {
@@ -1241,15 +1309,24 @@ impl Gen<'_> {
             };
             let ty = self.cpp_type(&value);
             let (ret, wrap) = if o.base == "MimiNode" {
-                ("Node".to_string(), "Node(app(), out_)".to_string())
+                ("Node".to_string(), format!("Node({app}, out_)"))
+            } else if o.base == "MimiBool32" {
+                ("bool".to_string(), "out_ != MIMI_FALSE".to_string())
             } else if ty != o.base {
                 (ty.clone(), format!("static_cast<{ty}>(out_)"))
             } else {
                 (ty, "out_".to_string())
             };
+            // A struct the library fills says which it is, as the app's do.
+            let typed = self
+                .r
+                .structure(&o.base)
+                .and_then(Struct::type_value)
+                .map(|ty| format!("\n        out_.type = {ty};"))
+                .unwrap_or_default();
             let _ = writeln!(
                 out,
-                "    /** `{cmd}`. */\n    {ret} {method}({decls}) const\n    {{\n        {base} out_{{}};\n        detail::check({cmd}({args}, &out_), \"{cmd}\");\n        return {wrap};\n    }}",
+                "    /** `{cmd}`. */\n    {ret} {method}({decls}) const\n    {{\n        {base} out_{{}};{typed}\n        detail::check({cmd}({args}, &out_), \"{cmd}\");\n        return {wrap};\n    }}",
                 cmd = c.name,
                 decls = decls.join(", "),
                 base = o.base,
@@ -2426,6 +2503,7 @@ public:
         with the Timer it gives. */
     template <class F> Timer timer(uint32_t intervalMilliseconds, F f, TimerCreateFlags flags = {});
 
+/*@APP_METHODS@*/
 /*@APP_REQUESTS@*/
     /** Runs the loop until the app exits: 0, or 1 if it failed (with MIMI_HPP_NO_EXCEPTIONS;
         else that throws, as does a handler's exception, rethrown here). */
