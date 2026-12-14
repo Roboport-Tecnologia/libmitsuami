@@ -80,7 +80,8 @@ C API alone, which libmitsuami loads as an app runs, from the folders of
 `MIMI_EXTENSION_PATH` and then from `mitsuami/extensions` beside itself
 (`lib/mitsuami/extensions`; on Windows `bin/mitsuami/extensions`, with
 the DLL). A setuid or setgid program, or an elevated one on Windows,
-ignores `MIMI_EXTENSION_PATH` and loads only those beside the library. Installing one is putting its file there, and taking it out is
+ignores `MIMI_EXTENSION_PATH`, saying so on stderr, and loads only those
+beside the library. Installing one is putting its file there, and taking it out is
 removing it: libmitsuami isn't rebuilt, and an app asks which extensions
 there are (`mimiEnumerateInstanceExtensionProperties`) and enables those
 it needs. An app that ships a plug-in elsewhere loads it itself
