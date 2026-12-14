@@ -34,6 +34,8 @@ pub struct Decl {
     pub path: bool,
     /// It may be left out: NULL, zero.
     pub optional: bool,
+    /// For a two-call count output: the buffer whose count it gives.
+    pub count: Option<String>,
 }
 
 impl Decl {
@@ -118,6 +120,48 @@ pub struct Command {
     /// From `mimi.xml`, not an extension's fragment.
     pub core: bool,
     pub params: Vec<Decl>,
+}
+
+impl Command {
+    /// Its two-call buffers (§8), as the registry marks them: for each,
+    /// the positions of its capacity, its count and the buffer itself. A
+    /// count output names its buffer (`count=`), and the buffer its
+    /// capacity (`len=`).
+    pub fn two_calls(&self) -> Vec<(usize, usize, usize)> {
+        let at = |name: &str| {
+            self.params
+                .iter()
+                .position(|p| p.name == name)
+                .unwrap_or_else(|| panic!("{}: no parameter {name}", self.name))
+        };
+        self.params
+            .iter()
+            .enumerate()
+            .filter_map(|(count, p)| p.count.as_deref().map(|buffer| (count, at(buffer))))
+            .map(|(count, buffer)| {
+                let capacity = self.params[buffer].len.as_deref().unwrap_or_else(|| {
+                    panic!("{}: {} has no len", self.name, self.params[buffer].name)
+                });
+                (at(capacity), count, buffer)
+            })
+            .collect()
+    }
+
+    /// The one two-call buffer, when it's the last three parameters
+    /// (capacity, count, buffer): the calls a helper or a method can
+    /// return the buffer of.
+    pub fn last_two_call(&self) -> Option<usize> {
+        match self.two_calls()[..] {
+            [(capacity, count, buffer)]
+                if count == capacity + 1
+                    && buffer == capacity + 2
+                    && buffer + 1 == self.params.len() =>
+            {
+                Some(capacity)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// A property's setter (`Registry::setters`).
@@ -453,6 +497,7 @@ fn decl(node: roxmltree::Node) -> Decl {
         kind: node.attribute("kind").map(str::to_string),
         path: node.attribute("path") == Some("true"),
         optional: node.attribute("optional") == Some("true"),
+        count: node.attribute("count").map(str::to_string),
     }
 }
 

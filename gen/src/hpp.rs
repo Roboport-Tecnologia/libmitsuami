@@ -1141,11 +1141,12 @@ impl Gen<'_> {
         if c.ret != "MimiResult" {
             return;
         }
-        // The two-call idiom: the array, as a vector.
-        if let Some(cap) = rest.iter().position(|p| p.name.ends_with("CapacityInput")) {
-            if cap + 3 != rest.len() {
+        // The two-call idiom: the array, as a vector. Only one, last; a call
+        // with more after it, or two buffers, isn't wrapped.
+        if !c.two_calls().is_empty() {
+            let Some(cap) = c.last_two_call().map(|cap| cap - 1) else {
                 return;
-            }
+            };
             let array = &rest[cap + 2];
             let (before, ins) = self.cpp_params(&rest[..cap]);
             let method = name

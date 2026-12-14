@@ -609,31 +609,17 @@ static inline MimiResult {textf}(MimiNode node, MimiTextProperty property, const
         self.line("/* The two-call functions in one: mimiGetLanguageAlloc gives a string, and");
         self.line("   mimiEnumerateChildrenAlloc an array and its count, allocated with malloc, for the app");
         self.line("   to free; NULL if the call failed. */\n");
-        let commands: Vec<Command> = self
+        // One buffer, last, as mitsuami.hpp takes it: a call with more after
+        // it, or two buffers, has no Alloc form.
+        let commands: Vec<(Command, usize)> = self
             .registry
             .commands
             .iter()
-            .filter(|c| c.core && c.params.iter().any(|p| p.name.ends_with("CapacityInput")))
-            .cloned()
+            .filter(|c| c.core)
+            .filter_map(|c| c.last_two_call().map(|cap| (c.clone(), cap)))
             .collect();
-        for c in commands {
-            let cap = c
-                .params
-                .iter()
-                .position(|p| p.name.ends_with("CapacityInput"))
-                .expect("checked");
-            let (capacity, count, array) = (&c.params[cap], &c.params[cap + 1], &c.params[cap + 2]);
-            assert!(
-                count.name.ends_with("CountOutput")
-                    && array.len.as_deref() == Some(capacity.name.as_str()),
-                "{}: not the two-call idiom",
-                c.name
-            );
-            // One array, last, as mitsuami.hpp takes it: a call with more
-            // after it (two strings, say) has no Alloc form.
-            if cap + 3 != c.params.len() {
-                continue;
-            }
+        for (c, cap) in commands {
+            let (count, array) = (&c.params[cap + 1], &c.params[cap + 2]);
             let before = &c.params[..cap];
             let mut decls: Vec<String> = before.iter().map(|p| p.declare(&p.name)).collect();
             let passed: Vec<String> = before.iter().map(|p| p.name.clone()).collect();
