@@ -7,7 +7,7 @@ file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" _cargo_toml)
 string(REGEX MATCH "\nversion = \"([0-9.]+)\"" _ "${_cargo_toml}")
 project(mitsuami VERSION "${CMAKE_MATCH_1}" LANGUAGES C)
 
-option(MITSUAMI_EXTRAS "mitsuami-extras widgets (MIMI_ROP_extras), in the same library" ON)
+option(MITSUAMI_EXTRAS "mitsuami-extras widgets (MIMI_ROP_extras): a plug-in, installed beside the library" ON)
 option(MITSUAMI_KDE "Qt Quick and Kirigami instead of GTK 4 on Linux" OFF)
 set(MITSUAMI_CARGO_PROFILE "release" CACHE STRING "The Cargo profile to build the library with")
 
@@ -24,8 +24,14 @@ include(GNUInstallDirs)
 # a new minor.
 set(MITSUAMI_SOVERSION "${PROJECT_VERSION_MAJOR}")
 set(_features "")
+# What Cargo builds: the library, and the plug-ins that go beside it, in
+# mitsuami/extensions, where it loads them from as an app runs.
+set(_packages -p libmitsuami)
+set(_plugins "")
 if(MITSUAMI_EXTRAS)
   list(APPEND _features extras)
+  list(APPEND _packages -p mitsuami-extras-ffi)
+  list(APPEND _plugins mitsuami_extras)
 endif()
 if(MITSUAMI_KDE)
   list(APPEND _features kde)
@@ -41,7 +47,8 @@ else()
   set(_built "${_cargo_dir}/${MITSUAMI_CARGO_PROFILE}")
 endif()
 set(_stage "${CMAKE_CURRENT_BINARY_DIR}/stage")
-file(MAKE_DIRECTORY "${_stage}/lib" "${_stage}/include/mitsuami" "${_stage}/share/mitsuami/registry")
+file(MAKE_DIRECTORY "${_stage}/lib/mitsuami/extensions" "${_stage}/include/mitsuami"
+  "${_stage}/share/mitsuami/registry")
 
 # The names C build systems expect. Cargo's file is already called mitsuami;
 # on Windows it must keep its name, which its import library records.
@@ -70,6 +77,23 @@ else()
     COMMAND "${CMAKE_COMMAND}" -E create_symlink "${_soname}" "${_stage}/lib/libmitsuami.so")
 endif()
 
+# The plug-ins, under Cargo's names: the library finds them by their
+# folder, beside it (on Windows the DLL's, bin).
+set(_copy_plugins "")
+set(_plugin_files "")
+foreach(_p IN LISTS _plugins)
+  if(WIN32)
+    set(_f "${_p}.dll")
+  elseif(APPLE)
+    set(_f "lib${_p}.dylib")
+  else()
+    set(_f "lib${_p}.so")
+  endif()
+  list(APPEND _copy_plugins
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_built}/${_f}" "${_stage}/lib/mitsuami/extensions/${_f}")
+  list(APPEND _plugin_files "${_stage}/lib/mitsuami/extensions/${_f}")
+endforeach()
+
 # The headers and the registry, as the build script left them: which there
 # are depends on the features.
 set(_copy_files
@@ -90,11 +114,12 @@ endif()
 # nothing did.
 add_custom_target(mitsuami_cargo ALL
   COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${_cargo_dir}"
-          "${CARGO}" build --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
+          "${CARGO}" build --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" ${_packages}
           --profile "${MITSUAMI_CARGO_PROFILE}" --no-default-features --features "${_features}"
   ${_copy_lib}
+  ${_copy_plugins}
   ${_copy_files}
-  BYPRODUCTS "${_stage}/lib/${_lib_name}" ${_byproducts}
+  BYPRODUCTS "${_stage}/lib/${_lib_name}" ${_byproducts} ${_plugin_files}
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
   USES_TERMINAL
   VERBATIM)
@@ -113,6 +138,8 @@ if(WIN32)
 endif()
 add_dependencies(mitsuami mitsuami_cargo)
 add_library(mitsuami::mitsuami ALIAS mitsuami)
+# Where the plug-ins sit, for mitsuami_copy_runtime.
+set_target_properties(mitsuami PROPERTIES MITSUAMI_EXTENSIONS_DIR "${_stage}/lib/mitsuami/extensions")
 # mitsuami.hpp, header-only: C++17 over the same library.
 add_library(mitsuami_cxx INTERFACE)
 target_link_libraries(mitsuami_cxx INTERFACE mitsuami)
@@ -136,6 +163,15 @@ else()
     list(APPEND _lib_files "${_stage}/lib/${_l}")
   endforeach()
   install(PROGRAMS ${_lib_files} DESTINATION "${CMAKE_INSTALL_LIBDIR}" ${_made_by})
+endif()
+# Beside the library, where it looks: with the DLL on Windows.
+if(_plugin_files)
+  if(WIN32)
+    set(_plugin_dir "${CMAKE_INSTALL_BINDIR}/mitsuami/extensions")
+  else()
+    set(_plugin_dir "${CMAKE_INSTALL_LIBDIR}/mitsuami/extensions")
+  endif()
+  install(PROGRAMS ${_plugin_files} DESTINATION "${_plugin_dir}" ${_made_by})
 endif()
 # mitsuami.hpp is a component of its own (mitsuami++), which a distribution
 # may package apart.

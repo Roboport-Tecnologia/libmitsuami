@@ -629,12 +629,11 @@ static inline MimiResult {textf}(MimiNode node, MimiTextProperty property, const
                 "{}: not the two-call idiom",
                 c.name
             );
-            assert_eq!(
-                cap + 3,
-                c.params.len(),
-                "{}: parameters after the array",
-                c.name
-            );
+            // One array, last, as mitsuami.hpp takes it: a call with more
+            // after it (two strings, say) has no Alloc form.
+            if cap + 3 != c.params.len() {
+                continue;
+            }
             let before = &c.params[..cap];
             let mut decls: Vec<String> = before.iter().map(|p| p.declare(&p.name)).collect();
             let passed: Vec<String> = before.iter().map(|p| p.name.clone()).collect();

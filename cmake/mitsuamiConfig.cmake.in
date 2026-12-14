@@ -18,6 +18,13 @@ if(NOT TARGET mitsuami::mitsuami)
     set_target_properties(mitsuami::mitsuami PROPERTIES
       IMPORTED_IMPLIB "${PACKAGE_PREFIX_DIR}/@MITSUAMI_INSTALLED_IMPLIB@")
   endif()
+  # Beside the library: for mitsuami_copy_runtime, where there are plug-ins.
+  get_filename_component(_mitsuami_dir "${PACKAGE_PREFIX_DIR}/@MITSUAMI_INSTALLED_LOCATION@" DIRECTORY)
+  if(IS_DIRECTORY "${_mitsuami_dir}/mitsuami/extensions")
+    set_target_properties(mitsuami::mitsuami PROPERTIES
+      MITSUAMI_EXTENSIONS_DIR "${_mitsuami_dir}/mitsuami/extensions")
+  endif()
+  unset(_mitsuami_dir)
 endif()
 
 # The mitsuami++ component, mitsuami.hpp, where it's installed.

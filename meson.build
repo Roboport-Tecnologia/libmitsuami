@@ -13,8 +13,13 @@ cargo_dir = meson.current_build_dir() / 'cargo'
 profile = get_option('cargo_profile')
 
 features = []
+# The plug-ins built with the library and installed beside it, in
+# mitsuami/extensions, where it loads them from as an app runs: Cargo's
+# package and the library it makes.
+plugins = []
 if get_option('extras')
   features += 'extras'
+  plugins += [['mitsuami-extras-ffi', 'mitsuami_extras']]
 endif
 if get_option('kde')
   features += 'kde'
@@ -48,16 +53,44 @@ else
     pointing_to: 'libmitsuami.so.' + soversion, install_dir: get_option('libdir'))
 endif
 
+plugin_packages = []
+foreach plugin : plugins
+  plugin_packages += plugin[0] + '=' + plugin[1]
+endforeach
+
 lib = custom_target('libmitsuami',
   output: lib_outputs,
   command: [python, stage, 'lib', '@OUTDIR@', '--target-dir', cargo_dir,
-            '--profile', profile, '--features', ','.join(features)],
+            '--profile', profile, '--features', ','.join(features),
+            '--plugins', ','.join(plugin_packages)],
   # Cargo knows what changed; it's quick when nothing did.
   build_always_stale: true,
   console: true,
   install: true,
   install_dir: lib_install,
 )
+
+# Each plug-in, under Cargo's name: the library finds them by their folder,
+# beside it (on Windows the DLL's, bin).
+plugin_dir = (host_machine.system() == 'windows' ? get_option('bindir') : get_option('libdir')) / 'mitsuami' / 'extensions'
+foreach plugin : plugins
+  if host_machine.system() == 'windows'
+    plugin_file = plugin[1] + '.dll'
+  elif host_machine.system() == 'darwin'
+    plugin_file = 'lib' + plugin[1] + '.dylib'
+  else
+    plugin_file = 'lib' + plugin[1] + '.so'
+  endif
+  custom_target(plugin[1],
+    output: plugin_file,
+    command: [python, stage, 'plugin', plugin_file, '@OUTPUT@',
+              '--target-dir', cargo_dir, '--profile', profile],
+    depends: lib,
+    build_always_stale: true,
+    install: true,
+    install_dir: plugin_dir,
+  )
+endforeach
 
 subdir('include')
 
