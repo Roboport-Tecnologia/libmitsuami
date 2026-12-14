@@ -2398,6 +2398,10 @@ public:
         embedded_ = (create.flags & MIMI_INSTANCE_CREATE_EMBEDDED_BIT) != 0;
         detail::check(mimiCreateInstance(&create, &instance_), "mimiCreateInstance");
     }
+    /** Destroys the instance. If its run hasn't ended, the requests still waiting get their
+        answer then, cancelled, and their handlers run (an awaiting coroutine resumes): the
+        App is whole until this returns. An exception a handler throws here is lost, as
+        there's no run() left to throw it from. */
     ~App() { mimiDestroyInstance(instance_); }
     App(const App &) = delete;
     App &operator=(const App &) = delete;
