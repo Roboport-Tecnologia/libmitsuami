@@ -79,7 +79,8 @@ Every other extension is a plug-in: a library of its own, written on the
 C API alone, which libmitsuami loads as an app runs, from the folders of
 `MIMI_EXTENSION_PATH` and then from `mitsuami/extensions` beside itself
 (`lib/mitsuami/extensions`; on Windows `bin/mitsuami/extensions`, with
-the DLL). Installing one is putting its file there, and taking it out is
+the DLL). A setuid or setgid program, or an elevated one on Windows,
+ignores `MIMI_EXTENSION_PATH` and loads only those beside the library. Installing one is putting its file there, and taking it out is
 removing it: libmitsuami isn't rebuilt, and an app asks which extensions
 there are (`mimiEnumerateInstanceExtensionProperties`) and enables those
 it needs. An app that ships a plug-in elsewhere loads it itself
@@ -472,7 +473,11 @@ developer prompt's, or `vcvars64.bat`'s) and Meson and pkgconf on `PATH`
 `link` isn't MSVC's linker ("/usr/bin/link: extra operand"), and another
 CMake (Strawberry Perl's, say) may come before Visual Studio's: put
 `$VCToolsInstallDir/bin/Hostx64/x64` and Visual Studio's CMake and Ninja
-first on `PATH` inside bash. It skips make and builds the counters and
+first on `PATH` inside bash. Keep `CARGO_HOME` short (the default
+`~/.cargo` is): mitsuami's checkout has paths about 190 characters long
+below it, and past Windows' 260 Git fails with "path too long", unless
+`git config --global core.longpaths true` or Windows' `LongPathsEnabled`
+policy lifts the limit. It skips make and builds the counters and
 the wrappers' tests with MSVC (its default C, C11 and C17, and C++20). It also
 checks the soname, the links, the headers, the registry, the extensions
 the library lists, and that every version matches `Cargo.toml`, the API
