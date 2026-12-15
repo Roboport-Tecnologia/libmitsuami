@@ -692,6 +692,26 @@ impl Gen<'_> {
 
     /// Structs: those without a `type` are the C ones; those the app fills
     /// are aggregates that fill their own `type`, with setters for C++17.
+    /// A struct whose members carry `mask=`: the member of its flags type
+    /// (`bitvalues=`) that holds them, and each bit as (C++ name, C name):
+    /// `NumberFormatFlagBits::eStyle`, `MIMI_NUMBER_FORMAT_STYLE_BIT`.
+    fn mask_of(&self, s: &Struct) -> Option<(String, Vec<(String, String)>)> {
+        let first = s.members.iter().find_map(|m| m.mask.as_deref())?;
+        s.members.iter().find_map(|m| {
+            let (_, bits) = self.r.bitmasks.iter().find(|(flags, _)| *flags == m.base)?;
+            let e = self.r.enumeration(bits)?;
+            e.values.iter().any(|v| v.name == first).then(|| {
+                let short = Self::short(&e.name);
+                let names = self
+                    .value_names(e)
+                    .into_iter()
+                    .map(|(cpp, c)| (format!("{short}::{cpp}"), c))
+                    .collect();
+                (m.name.clone(), names)
+            })
+        })
+    }
+
     fn structs(&mut self, which: impl Fn(&Struct) -> bool) {
         let structs: Vec<Struct> = self.r.structs.clone();
         for s in structs
@@ -725,6 +745,9 @@ impl Gen<'_> {
                 let decl = Decl { ty, ..m.clone() }.declare(&m.name);
                 self.line(format!("    {decl}{init};"));
             }
+            // A masked struct (`mask=` on its members): the member that holds
+            // the bits, and each bit's C++ name, so a setter names its field.
+            let masked = self.mask_of(s);
             for m in s.members.iter().filter(|m| m.name != "type") {
                 let ty = self.cpp_type(m);
                 let setter = format!("set{}{}", m.name[..1].to_ascii_uppercase(), &m.name[1..]);
@@ -733,9 +756,16 @@ impl Gen<'_> {
                     // after another member hides it, which MSVC warns about.
                     let arg = format!("{}_", m.name);
                     let param = Decl { ty, ..m.clone() }.declare(&arg);
+                    let names = m.mask.as_deref().and_then(|bit| {
+                        let (field, bits) = masked.as_ref()?;
+                        bits.iter()
+                            .find(|(_, c)| c == bit)
+                            .map(|(cpp, _)| format!(" this->{field} |= {cpp};"))
+                    });
                     self.line(format!(
-                        "    {name} &{setter}({param}) {{ this->{} = {arg}; return *this; }}",
-                        m.name
+                        "    {name} &{setter}({param}) {{ this->{} = {arg};{} return *this; }}",
+                        m.name,
+                        names.unwrap_or_default()
                     ));
                 }
             }

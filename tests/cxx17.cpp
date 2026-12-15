@@ -47,6 +47,18 @@ int main() {
     (void)app.instanceTime();
     (void)app.language();
     (void)app.isExtensionEnabled("MIMI_ROP_testing");
+    // A masked struct's setter names its field in the mask: a percent
+    // style formats as one, which it wouldn't with the mask left empty.
+    std::string percent = app.formatNumber(
+        0.5, mimi::NumberFormat().setStyle(mimi::NumberStyle::ePercent));
+    if (percent.find('5') == std::string::npos ||
+        percent.find('%') == std::string::npos)
+      failed = true;
+    if (app.formatDateTime(0, mimi::DateTimeFormat()
+                                  .setDateStyle(mimi::DateTimeStyle::eShort)
+                                  .setTimeStyle(mimi::DateTimeStyle::eNone))
+            .empty())
+      failed = true;
     // The registry's helpers, with C++ enums.
     row.add<mimi::Container>(
         mimi::Layout().width(mimi::lengthPercent(50)).grow(1));
