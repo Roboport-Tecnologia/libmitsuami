@@ -2529,8 +2529,8 @@ public:
     static constexpr std::chrono::nanoseconds waitForever{-1};
 
     /** An embedded instance's loop, turned from the host's: what's ready, after waiting up to
-        `timeout` for something to be (zero: not at all; waitForever: as long as it takes),
-        calling the handlers from inside. Result::eTimeoutExpired if nothing came. A handler's
+        `timeout` for something to be (zero: not at all; waitForever: as long as it takes;
+        else whole milliseconds, rounded up), calling the handlers from inside. Result::eTimeoutExpired if nothing came. A handler's
         exception ends the app, as in run(), and is thrown here. A host that runs the
         platform's own loop (a GTK, Qt or AppKit app) calls nothing: the handlers are called
         as it turns. */
