@@ -43,9 +43,12 @@ crates, not libraries a C program can link, and their headers are the raw
 API only. Build against libmitsuami instead: it builds them into one
 library, the only copy of mitsuami in the process (two would be two
 cores), gives it a soname and version, generates the C and C++ wrappers,
-and installs it all. For what each call means, read `mitsuami-ffi`'s README
-(`crates/mitsuami-ffi/README.md` in mitsuami) and its design in
-`DESIGN.md` beside it.
+and installs it all. For what each call means, read `mitsuami-ffi`'s
+[README](https://github.com/Roboport-Tecnologia/mitsuami/blob/c-api/crates/mitsuami-ffi/README.md)
+(the getters, listeners, plug-ins, fragments, windows and lengths) and its
+design in
+[`DESIGN.md`](https://github.com/Roboport-Tecnologia/mitsuami/blob/c-api/crates/mitsuami-ffi/DESIGN.md)
+beside it, on mitsuami's `c-api` branch until it's released.
 
 ## Getting started
 
