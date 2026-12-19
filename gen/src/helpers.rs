@@ -224,9 +224,12 @@ impl Gen<'_> {
         let members = self.layout_members();
         self.line("/* The layout a constructor is given: every field that isn't zero is named in the mask.");
         self.line(
-            "   A field left zero is its default anyway; shrink, whose default is 1, is named only",
+            "   A field left zero is its default anyway, so a field can't be made zero here where",
         );
-        self.line("   when set. Changing a layout later takes mimiSetLayout and its mask. */");
+        self.line(
+            "   its default isn't (shrink, whose default is 1: .shrink = 0 is left out): set it",
+        );
+        self.line("   after, with its setter (mimiSetShrink) or mimiSetLayout and its mask. */");
         self.line("static inline MimiLayoutInfo mimiLayoutMasked_(MimiLayoutInfo layout)\n{");
         for (m, bit) in &members {
             let test = self.nonzero(m, &format!("layout.{}", m.name));

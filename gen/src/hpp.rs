@@ -2458,10 +2458,34 @@ inline std::exception_ptr &taskException()
 }
 
 /** A request, awaited: `co_await app.showAlert(info)` makes it and resumes with its answer. */
-template <class E> class Answer {
+template <class E> class Answer;
+/** What a co_await on an Answer waits with: the call is made as it suspends. */
+template <class E> class Awaiter {
+public:
+    bool await_ready() const noexcept { return false; }
+    bool await_suspend(std::coroutine_handle<> resume);
+    E await_resume();
+
+private:
+    friend class Answer<E>;
+    Awaiter(App &app, std::function<MimiResult(MimiRequest *)> start, const char *function)
+        : app_(&app), start_(std::move(start)), function_(function)
+    {
+    }
+    App *app_;
+    std::function<MimiResult(MimiRequest *)> start_;
+    const char *function_;
+    MimiResult result_ = MIMI_SUCCESS;
+    E answer_{};
+    Request *request_ = nullptr;
+};
+/** A request to await where it's made: `co_await app.showAlert(info)`. Its call is made as
+    the coroutine suspends, with what it was given, so it isn't kept to await later (what
+    it points to may be gone by then): an Answer in a variable doesn't co_await. */
+template <class E> class [[nodiscard]] Answer {
 public:
     Answer(App &app, std::function<MimiResult(MimiRequest *)> start, const char *function)
-        : app_(&app), start_(std::move(start)), function_(function)
+        : awaiter_(app, std::move(start), function)
     {
     }
     /** Writes the request's handle to `request` as it's made, so code elsewhere (a timer,
@@ -2471,20 +2495,13 @@ public:
             auto answer = co_await app.showAlert(info).withRequest(alert); */
     Answer &&withRequest(Request &request) &&
     {
-        request_ = &request;
+        awaiter_.request_ = &request;
         return std::move(*this);
     }
-    bool await_ready() const noexcept { return false; }
-    bool await_suspend(std::coroutine_handle<> resume);
-    E await_resume();
+    Awaiter<E> operator co_await() && { return std::move(awaiter_); }
 
 private:
-    App *app_;
-    std::function<MimiResult(MimiRequest *)> start_;
-    const char *function_;
-    MimiResult result_ = MIMI_SUCCESS;
-    E answer_{};
-    Request *request_ = nullptr;
+    Awaiter<E> awaiter_;
 };
 #endif
 } // namespace detail
@@ -2714,7 +2731,7 @@ private:
     friend class Node;
     friend class Timer;
 #if MIMI_HPP_COROUTINES
-    template <class E> friend class detail::Answer;
+    template <class E> friend class detail::Awaiter;
 #endif
 
     static void eventCallback(const MimiEventDataBaseHeader *event, void *userData)
@@ -2907,7 +2924,7 @@ template <class E, class F> Request App::request(MimiResult result, MimiRequest 
 
 #if MIMI_HPP_COROUTINES
 namespace detail {
-template <class E> bool Answer<E>::await_suspend(std::coroutine_handle<> resume)
+template <class E> bool Awaiter<E>::await_suspend(std::coroutine_handle<> resume)
 {
     MimiRequest request = MIMI_NULL_HANDLE;
     result_ = start_(&request);
@@ -2928,7 +2945,7 @@ template <class E> bool Answer<E>::await_suspend(std::coroutine_handle<> resume)
     return true;
 }
 
-template <class E> E Answer<E>::await_resume()
+template <class E> E Awaiter<E>::await_resume()
 {
     if (MIMI_FAILED(result_)) {
         check(result_, function_);

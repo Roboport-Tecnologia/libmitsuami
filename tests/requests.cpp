@@ -12,6 +12,17 @@
 #error "tests/requests.cpp needs coroutines"
 #endif
 
+// An Answer is awaited where it's made: kept in a variable it doesn't
+// co_await, as its call would be made with what may be gone by then.
+template <class A>
+concept AwaitsWhereMade =
+    requires(A a) { static_cast<A&&>(a).operator co_await(); };
+template <class A>
+concept AwaitsFromVariable = requires(A& a) { a.operator co_await(); };
+using ClipboardAnswer = mimi::detail::Answer<mimi::ClipboardTextReceivedEvent>;
+static_assert(AwaitsWhereMade<ClipboardAnswer>);
+static_assert(!AwaitsFromVariable<ClipboardAnswer>);
+
 static int failed = 0;
 #define CHECK(what)                                                   \
   do {                                                                \
