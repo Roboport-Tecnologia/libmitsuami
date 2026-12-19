@@ -728,6 +728,11 @@ impl Gen<'_> {
                 continue;
             }
             let name = self.name(&short);
+            if let Some((field, _)) = self.mask_of(s) {
+                self.line(format!(
+                    "/** Its setters name each field they set in `{field}`. A designated initialiser\n    doesn't: it names the fields' bits in `.{field}` itself. */"
+                ));
+            }
             self.line(format!("struct {name} {{"));
             for m in &s.members {
                 let ty = if m.name == "type" {
@@ -869,12 +874,46 @@ impl Gen<'_> {
             .iter()
             .filter_map(|m| m.len.clone())
             .collect();
-        for m in layout
+        let fields: Vec<&Decl> = layout
             .members
             .iter()
             .filter(|m| !["type", "next", "mask"].contains(&m.name.as_str()))
-        {
-            if counts.contains(&m.name) {
+            .filter(|m| !counts.contains(&m.name))
+            .collect();
+        // Fields that share a bit (position and inset) are one change: a setter for one would
+        // send the others as zero. One setter takes them all, named for the first.
+        let sharing = |m: &Decl| -> Vec<&Decl> {
+            let bit = crate::helpers::mask_bit(m, &bits);
+            fields
+                .iter()
+                .copied()
+                .filter(|o| crate::helpers::mask_bit(o, &bits) == bit)
+                .collect()
+        };
+        for m in fields.iter().copied() {
+            let group = sharing(m);
+            if group.len() > 1 {
+                if group[0].name != m.name {
+                    continue;
+                }
+                let bit = crate::helpers::mask_bit(m, &bits);
+                let (mut decls, mut sets) = (Vec::new(), Vec::new());
+                for f in &group {
+                    let ty = self.cpp_type(f);
+                    let value = if ty != f.ty {
+                        format!("static_cast<{}>({})", f.ty, f.name)
+                    } else {
+                        f.name.clone()
+                    };
+                    decls.push(format!("{ty} {}", f.name));
+                    sets.push(format!("info_.{} = {value};", f.name));
+                }
+                self.line(format!(
+                    "    Layout &{}({}) {{ {} info_.mask |= {bit}; return *this; }}",
+                    m.name,
+                    decls.join(", "),
+                    sets.join(" ")
+                ));
                 continue;
             }
             let bit = crate::helpers::mask_bit(m, &bits);
@@ -890,8 +929,10 @@ impl Gen<'_> {
                 self.line(format!(
                     "    Layout &{name}(const {elem} *values, uint32_t count) {{ info_.{name} = values; info_.{count} = count; info_.mask |= {bit}; return *this; }}"
                 ));
+                // The Layout keeps the pointer, not the elements, so the vector must outlive it:
+                // a temporary would leave it pointing at freed memory.
                 self.line(format!(
-                    "    Layout &{name}(const std::vector<{elem}> &values) {{ return {name}(values.data(), static_cast<uint32_t>(values.size())); }}"
+                    "    Layout &{name}(const std::vector<{elem}> &values) {{ return {name}(values.data(), static_cast<uint32_t>(values.size())); }}\n    Layout &{name}(std::vector<{elem}> &&) = delete;"
                 ));
                 continue;
             }
@@ -963,7 +1004,7 @@ impl Gen<'_> {
         for e in events.iter().filter(|e| self.event_for_all(e)) {
             self.event_method(&mut node, e, "Node");
         }
-        node.push_str(&self.node_requests());
+        node.push_str(&self.node_requests("all"));
         node.push_str(&self.node_methods("all"));
         self.out
             .push_str(&format!("{NODE_CLASS_HEAD}{node}{NODE_CLASS_TAIL}"));
@@ -1040,6 +1081,7 @@ impl Gen<'_> {
             if self.adders.0.contains(&kind.name) {
                 body.push_str(&self.adders.1);
             }
+            body.push_str(&self.node_requests(&kind.name));
             body.push_str(&self.node_methods(&kind.name));
             for s in setters
                 .iter()
@@ -1274,25 +1316,43 @@ impl Gen<'_> {
                     format!("        for (auto &item_ : items_)\n            item_.type = {ty};\n")
                 })
                 .unwrap_or_default();
+            // Both calls are checked: a second that fails gives nothing, as
+            // the first does. A string is filled in place, one allocation.
+            let (buffer, fill, done) = if array.base == "char" {
+                (
+                    "std::string items_;".to_string(),
+                    "items_.resize(count_);".to_string(),
+                    "items_.resize(count_ ? count_ - 1 : 0);\n            return items_;"
+                        .to_string(),
+                )
+            } else {
+                (
+                    format!("std::vector<{elem}> items_;"),
+                    format!("items_.assign(count_, {elem}{{}});"),
+                    format!("items_.resize(count_);\n            return {convert};"),
+                )
+            };
             let _ = writeln!(
                 out,
                 "    /** `{cmd}`, both calls. */
     {ret} {method}({before}) const
     {{
         uint32_t count_ = 0;
-        std::vector<{elem}> items_;
+        {buffer}
         for (;;) {{
             MimiResult result_ = {cmd}({this}, {pre}0, &count_, nullptr);
             detail::check(result_, \"{cmd}\");
             if (MIMI_FAILED(result_))
                 return {{}};
-            items_.assign(count_, {elem}{{}});
+            {fill}
 {init}            result_ = {cmd}({this}, {pre}count_, &count_, items_.data());
-            if (result_ != MIMI_ERROR_SIZE_INSUFFICIENT)
-                break;
+            if (result_ == MIMI_ERROR_SIZE_INSUFFICIENT)
+                continue;
+            detail::check(result_, \"{cmd}\");
+            if (MIMI_FAILED(result_))
+                return {{}};
+            {done}
         }}
-        items_.resize(count_);
-        return {convert};
     }}",
                 cmd = c.name,
                 before = before.join(", ")
@@ -1550,6 +1610,7 @@ impl Gen<'_> {
                 method: method[..1].to_ascii_lowercase() + &method[1..],
                 event,
                 on_node,
+                kinds: c.params[0].kinds.clone(),
                 params,
                 args,
                 paths: Vec::new(),
@@ -1598,6 +1659,7 @@ impl Gen<'_> {
                 params,
                 args,
                 paths,
+                ..
             } = &call;
             // A path goes in as the API's encoding: converted for the call, and
             // kept by an awaitable until it makes it.
@@ -1629,18 +1691,36 @@ impl Gen<'_> {
                 .collect::<Vec<_>>()
                 .join(", ");
             let decls = decls.join(", ");
-            let (owner, this, inst) = if *on_node {
-                ("Node", "node_", "app_->")
+            let (this, inst) = if *on_node {
+                ("handle()", "app().")
             } else {
-                ("App", "instance_", "this->")
+                ("instance_", "this->")
+            };
+            // Defined on each class that has it: Node's, or its kinds'.
+            let owners: Vec<String> = if !*on_node {
+                vec!["App".to_string()]
+            } else if applies_all(&call.kinds) {
+                vec!["Node".to_string()]
+            } else {
+                call.kinds
+                    .iter()
+                    .flatten()
+                    .map(|k| camel(k.strip_prefix("MIMI_NODE_KIND_").expect("MIMI_NODE_KIND_")))
+                    .collect()
             };
             let call_args = args_now
                 .join(", ")
                 .replace("{self}", this)
                 .replace("{request}", "&request");
-            // The callback form.
+            // The callback form. A node's goes through detail::request, as App's
+            // request<E> is App's own.
+            let deliver = if *on_node {
+                format!("detail::request<{event}>(app(), ")
+            } else {
+                format!("{inst}request<{event}>(")
+            };
             let callback = format!(
-                "    MimiRequest request = MIMI_NULL_HANDLE;\n    MimiResult result = {command}({call_args});\n    return {inst}request<{event}>(result, request, \"{command}\", std::move(f));\n"
+                "    MimiRequest request = MIMI_NULL_HANDLE;\n    MimiResult result = {command}({call_args});\n    return {deliver}result, request, \"{command}\", std::move(f));\n"
             );
             // The awaitable: what it's called with, copied, as the call is
             // made when it's awaited.
@@ -1657,7 +1737,7 @@ impl Gen<'_> {
                 .join(", ")
                 .replace("{self}", "self")
                 .replace("{request}", "request");
-            let app_ref = if *on_node { "*app_" } else { "*this" };
+            let app_ref = if *on_node { "app()" } else { "*this" };
             let awaitable = format!(
                 "    return detail::Answer<{event}>({app_ref}, [{caps}](MimiRequest *request) {{ return {command}({await_args}); }}, \"{command}\");\n",
                 caps = captures.join(", ")
@@ -1667,11 +1747,13 @@ impl Gen<'_> {
             );
             let konst = if *on_node { " const" } else { "" };
             if *on_node {
-                // Declared in Node, defined once App is complete.
-                let _ = write!(
-                    defs,
-                    "template <class F> Request Node::{method}({with_f}) const\n{{\n{callback}}}\n"
-                );
+                // Declared in its classes, defined once App is complete.
+                for owner in &owners {
+                    let _ = write!(
+                        defs,
+                        "template <class F> Request {owner}::{method}({with_f}) const\n{{\n{callback}}}\n"
+                    );
+                }
             } else {
                 let _ = write!(
                     app,
@@ -1685,18 +1767,25 @@ impl Gen<'_> {
                     "#if MIMI_HPP_COROUTINES\n    detail::Answer<{event}> {method}({decls});\n#endif"
                 );
             }
-            let _ = write!(
-                defs,
-                "#if MIMI_HPP_COROUTINES\ninline detail::Answer<{event}> {owner}::{method}({decls}){konst}\n{{\n{awaitable}}}\n#endif\n"
-            );
+            for owner in &owners {
+                let _ = write!(
+                    defs,
+                    "#if MIMI_HPP_COROUTINES\ninline detail::Answer<{event}> {owner}::{method}({decls}){konst}\n{{\n{awaitable}}}\n#endif\n"
+                );
+            }
         }
         (app, defs)
     }
 
-    /// The node's request methods, declared in its class.
-    fn node_requests(&self) -> String {
+    /// The request methods of a kind's class (`all`: Node's), declared in it, as `kinds=`
+    /// says: `captureWindow` on a window's.
+    fn node_requests(&self, kind: &str) -> String {
         let mut out = String::new();
-        for call in self.request_calls().into_iter().filter(|c| c.on_node) {
+        for call in self
+            .request_calls()
+            .into_iter()
+            .filter(|c| c.on_node && kinds_take(&c.kinds, kind))
+        {
             let decls: Vec<&str> = call.params.iter().map(|(d, _)| d.as_str()).collect();
             let with_f = decls
                 .iter()
@@ -1982,9 +2071,14 @@ impl Gen<'_> {
         callback->{field} = std::move({f});
         info.{member} = &detail::{trampoline};
         info.userData = callback.get();
-        {class} made = create(parent, info, layout);
-        if (made)
+        // Kept before the layout is set, which can throw: the node points to
+        // the callback from the moment it's made.
+        {class} made = create(parent, info);
+        if (made) {{
             detail::keep(parent.app(), made.handle(), std::move(callback));
+            if (!layout.empty())
+                made.setLayout(layout);
+        }}
         return made;
     }}",
                     f = field,
@@ -2073,10 +2167,22 @@ struct RequestCall {
     method: String,
     event: String,
     on_node: bool,
+    /// For a node's: the kinds its node takes (`kinds=`), whose classes have it.
+    kinds: Option<Vec<String>>,
     params: Vec<(String, String)>,
     args: Vec<String>,
     /// The parameters this form takes as `std::filesystem::path`.
     paths: Vec<String>,
+}
+
+/// Whether a class has what `kinds` names: Node's (`all`) has what every kind takes, a
+/// kind's what names it.
+fn kinds_take(kinds: &Option<Vec<String>>, kind: &str) -> bool {
+    if kind == "all" {
+        applies_all(kinds)
+    } else {
+        !applies_all(kinds) && applies_to(kinds, kind)
+    }
 }
 
 fn applies_all(kinds: &Option<Vec<String>>) -> bool {
@@ -2272,8 +2378,9 @@ public:
 
     static std::string name(Result result)
     {
-        char text[MIMI_MAX_RESULT_STRING_SIZE];
-        mimiResultToString(static_cast<MimiResult>(result), text);
+        char text[MIMI_MAX_RESULT_STRING_SIZE] = {};
+        if (MIMI_FAILED(mimiResultToString(static_cast<MimiResult>(result), text)))
+            return "MimiResult " + std::to_string(static_cast<int>(result));
         return text;
     }
 
@@ -2332,10 +2439,13 @@ template <class F> void guarded(App &app, F &&f) noexcept;
 template <class E, class F> Handler handler(F f)
 {
     return [f = std::move(f)]([[maybe_unused]] const MimiEventDataBaseHeader *event) mutable {
-        if constexpr (std::is_invocable_v<F &, const E &>)
-            f(*reinterpret_cast<const E *>(event));
-        else
+        if constexpr (std::is_invocable_v<F &, const E &>) {
+            // Read as E only when it is one: an answer of another type isn't.
+            if (event->type == EventTraits<E>::type)
+                f(*reinterpret_cast<const E *>(event));
+        } else {
             f();
+        }
     };
 }
 
@@ -2510,7 +2620,18 @@ public:
         answer then, cancelled, and their handlers run (an awaiting coroutine resumes): the
         App is whole until this returns. An exception a handler throws here is lost, as
         there's no run() left to throw it from. */
-    ~App() { mimiDestroyInstance(instance_); }
+    ~App()
+    {
+        mimiDestroyInstance(instance_);
+        // What the handlers hold (a Timer they captured, say) goes now, with the App whole,
+        // and finds it ended: it touches neither the library nor a map being destroyed.
+        ended_ = true;
+        timers_.clear();
+        requests_.clear();
+        handlers_.clear();
+        nodes_.clear();
+        callbacks_.clear();
+    }
     App(const App &) = delete;
     App &operator=(const App &) = delete;
 
@@ -2654,16 +2775,29 @@ private:
         MimiEventDataNodeHeader header{};
         if (MIMI_SUCCEEDED(mimiGetEventNode(event, &header)) && header.node != MIMI_NULL_HANDLE) {
             auto node = nodes_.find(header.node);
-            if (node != nodes_.end()) {
+            if (event->type == MIMI_TYPE_EVENT_DATA_NODE_DESTROYED) {
+                // Its handlers and callback leave the App before the last handler runs, which
+                // may throw, and live until it has.
+                decltype(nodes_)::mapped_type handlers;
+                if (node != nodes_.end()) {
+                    handlers = std::move(node->second);
+                    nodes_.erase(node);
+                }
+                decltype(callbacks_)::mapped_type callback;
+                auto kept = callbacks_.find(header.node);
+                if (kept != callbacks_.end()) {
+                    callback = std::move(kept->second);
+                    callbacks_.erase(kept);
+                }
+                auto found = handlers.find(event->type);
+                if (found != handlers.end())
+                    found->second(event);
+            } else if (node != nodes_.end()) {
                 auto found = node->second.find(event->type);
                 if (found != node->second.end()) {
                     detail::Handler handler = found->second;
                     handler(event);
                 }
-            }
-            if (event->type == MIMI_TYPE_EVENT_DATA_NODE_DESTROYED) {
-                nodes_.erase(header.node);
-                callbacks_.erase(header.node);
             }
         }
         if (event->type == MIMI_TYPE_EVENT_DATA_TIMER_FIRED) {
@@ -2699,8 +2833,9 @@ private:
     std::unordered_map<MimiNode, std::unique_ptr<detail::Callback>> callbacks_;
 };
 
-/** A timer, which stops when it's destroyed. Moved, not copied; it mustn't outlive its App. */
-class Timer {
+/** A timer, which stops when it's destroyed (so one discarded at once never fires). Moved,
+    not copied; it mustn't outlive its App. */
+class [[nodiscard]] Timer {
 public:
     Timer() = default;
     Timer(App &app, MimiTimer timer) : app_(&app), timer_(timer) {}
@@ -2781,7 +2916,8 @@ template <class E> bool Answer<E>::await_suspend(std::coroutine_handle<> resume)
     // Resumed by the answer, while its event is valid: what it points to is the app's until
     // the coroutine next suspends.
     app_->requests_[request] = [this, resume](const MimiEventDataBaseHeader *event) {
-        answer_ = *reinterpret_cast<const E *>(event);
+        if (event->type == EventTraits<E>::type)
+            answer_ = *reinterpret_cast<const E *>(event);
         // Answered: the handle is gone, so it's empty again.
         if (request_)
             *request_ = Request();

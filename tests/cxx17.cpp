@@ -14,6 +14,31 @@
 #endif
 
 #include <mitsuami/mitsuami.hpp>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+// A Layout keeps its tracks' pointer, so it refuses a temporary vector.
+template <class T, class = void>
+struct TakesTracks : std::false_type {};
+template <class T>
+struct TakesTracks<T, std::void_t<decltype(std::declval<mimi::Layout&>()
+                                               .gridRows(std::declval<T>()))>>
+    : std::true_type {};
+static_assert(TakesTracks<const std::vector<MimiTrack>&>::value, "");
+static_assert(!TakesTracks<std::vector<MimiTrack>>::value, "");
+
+// A request is a method of the kinds its node takes (kinds=): a window's.
+struct Answered {
+  void operator()() const {}
+};
+template <class N, class = void>
+struct Captures : std::false_type {};
+template <class N>
+struct Captures<N, std::void_t<decltype(std::declval<const N&>().captureWindow(
+                       "x.png", Answered{}))>> : std::true_type {};
+static_assert(Captures<mimi::Window>::value, "");
+static_assert(!Captures<mimi::Button>::value, "");
 
 int main() {
   mimi::ApplicationInfo info;
@@ -65,6 +90,15 @@ int main() {
     MimiColor accent = mimi::colorSemantic(mimi::SemanticColor::eLabel);
     if (accent.semantic != MIMI_SEMANTIC_COLOR_LABEL) failed = true;
     if (row.layout().direction != MIMI_LAYOUT_DIRECTION_ROW) failed = true;
+    // Fields that share a mask bit are set together, so neither is sent as
+    // zero.
+    auto placed = row.add<mimi::Container>(mimi::Layout().position(
+        mimi::Position::eAbsolute, mimi::edgesAll(mimi::lengthPoints(4))));
+    MimiLayoutInfo laid = placed.layout();
+    if (laid.position != MIMI_POSITION_ABSOLUTE ||
+        laid.inset.top.unit != MIMI_LENGTH_UNIT_POINTS ||
+        laid.inset.top.value != 4)
+      failed = true;
     timer = app.timer(
         50, [&app] { app.requestExit(); }, mimi::TimerCreateFlagBits::eRepeat);
   });

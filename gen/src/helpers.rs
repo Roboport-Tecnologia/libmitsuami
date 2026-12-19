@@ -655,12 +655,17 @@ static inline MimiResult {textf}(MimiNode node, MimiTextProperty property, const
 {{
     uint32_t count = 0;
     for (;;) {{
-        if (MIMI_FAILED({cmd}({pre}0, &count, NULL)))
+        /* count + 1 mustn't wrap where size_t is 32 bits. */
+        if (MIMI_FAILED({cmd}({pre}0, &count, NULL)) || count == UINT32_MAX)
             return NULL;
         {element} *items = ({element} *)calloc((size_t)count + 1, sizeof *items);
         if (!items)
             return NULL;
-{init}        MimiResult result = {cmd}({pre}count, &count, items);
+{init}        uint32_t capacity = count;
+        MimiResult result = {cmd}({pre}capacity, &count, items);
+        /* Never more than was room for. */
+        if (MIMI_SUCCEEDED(result) && count > capacity)
+            result = MIMI_ERROR_RUNTIME_FAILURE;
         if (MIMI_SUCCEEDED(result)) {{
 ",
                 cmd = c.name
