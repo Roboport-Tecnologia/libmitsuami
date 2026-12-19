@@ -46,6 +46,10 @@ space := $(empty) $(empty)
 CARGO_DIR ?= $(CURDIR)/target
 BUILT := $(CARGO_DIR)/$(if $(filter dev,$(PROFILE)),debug,$(PROFILE))
 STAGE ?= build
+# Its folders are removed and remade: empty, they'd be /lib and the rest.
+ifeq ($(strip $(STAGE)),)
+$(error STAGE mustn't be empty)
+endif
 
 # Each link, as <name>:<what it points to>.
 ifeq ($(shell uname -s),Darwin)
@@ -69,7 +73,7 @@ all: cargo $(STAGE)/mitsuami.pc $(STAGE)/mitsuami++.pc
 
 # Cargo decides what's stale, so it runs every time.
 cargo:
-	CARGO_TARGET_DIR=$(CARGO_DIR) $(CARGO) build $(PACKAGES) --profile $(PROFILE) \
+	CARGO_TARGET_DIR='$(CARGO_DIR)' $(CARGO) build --locked $(PACKAGES) --profile $(PROFILE) \
 		--no-default-features --features "$(subst $(space),$(comma),$(strip $(FEATURES)))"
 	@mkdir -p $(STAGE)/lib $(STAGE)/include $(STAGE)/share/mitsuami
 	cp -p $(BUILT)/$(CARGO_LIB) $(STAGE)/lib/$(LIB)

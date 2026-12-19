@@ -70,6 +70,14 @@ lib = custom_target('libmitsuami',
   install_dir: lib_install,
 )
 
+# On Windows, Meson's default prefix is a drive's root (C:\), where any user
+# may write the folders it makes: the DLL and the plug-ins the library loads
+# from beside it would be theirs to replace.
+_prefix = get_option('prefix').strip('/\\')
+if host_machine.system() == 'windows' and _prefix.endswith(':')
+  warning('installing to ' + get_option('prefix') + ', where any user may replace the DLL and its plug-ins: pass --prefix "C:\\Program Files\\mitsuami"')
+endif
+
 # Each plug-in, under Cargo's name: the library finds them by their folder,
 # beside it (on Windows the DLL's, bin).
 plugin_dir = (host_machine.system() == 'windows' ? get_option('bindir') : get_option('libdir')) / 'mitsuami' / 'extensions'

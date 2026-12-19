@@ -400,6 +400,14 @@ meson setup build
 meson install -C build
 ```
 
+On Windows, give it a prefix only administrators can write:
+`meson setup build --prefix "C:\Program Files\mitsuami"`. Meson's default
+there is a drive's root, `C:\`, where any user may write the folders it makes,
+and so replace the DLL or add a plug-in the library loads. Meson warns.
+CMake's default, `C:\Program Files\mitsuami`, is already protected. On
+Unix, the installs' folders are 755 whatever the umask, and the library
+refuses plug-ins in folders others can write.
+
 As a subproject, put a checkout in `subprojects/mitsuami` and ask for
 `dependency('mitsuami')`. The subproject registers itself with
 `meson.override_dependency`. The registry's folder is the dependency's

@@ -64,7 +64,7 @@ def link(name, target, out):
 
 def lib(args):
     env = dict(os.environ, CARGO_TARGET_DIR=str(Path(args.target_dir).resolve()))
-    cmd = [os.environ.get("CARGO", "cargo"), "build", "--manifest-path", str(ROOT / "Cargo.toml"),
+    cmd = [os.environ.get("CARGO", "cargo"), "build", "--locked", "--manifest-path", str(ROOT / "Cargo.toml"),
            "-p", "libmitsuami", "--profile", args.profile, "--no-default-features"]
     plugins = [p.split("=") for p in filter(None, args.plugins.split(","))]
     for package, _ in plugins:

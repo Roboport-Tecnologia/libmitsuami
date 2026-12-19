@@ -12,13 +12,27 @@ option(MITSUAMI_KDE "Qt Quick and Kirigami instead of GTK 4 on Linux" OFF)
 set(MITSUAMI_CARGO_PROFILE "release" CACHE STRING "The Cargo profile to build the library with")
 
 # PATH first, so rustup's cargo honours rust-toolchain.toml; rustup's
-# folders after it, for IDEs that start CMake without them on PATH.
-set(_cargo_paths "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo/bin")
+# folders after it, for IDEs that start CMake without them on PATH. Only
+# the variables that are set: on Windows an unset HOME would make it
+# /.cargo/bin, which is C:\.cargo\bin, a folder any user may create.
+set(_cargo_paths "")
+if(WIN32 AND DEFINED ENV{USERPROFILE})
+  list(APPEND _cargo_paths "$ENV{USERPROFILE}/.cargo/bin")
+endif()
+if(DEFINED ENV{HOME})
+  list(APPEND _cargo_paths "$ENV{HOME}/.cargo/bin")
+endif()
 if(DEFINED ENV{CARGO_HOME})
   list(PREPEND _cargo_paths "$ENV{CARGO_HOME}/bin")
 endif()
 find_program(CARGO cargo PATHS ${_cargo_paths} REQUIRED)
 include(GNUInstallDirs)
+# The folders it installs are no one else's to write, whatever the umask:
+# the library refuses plug-ins in a folder others can write.
+if(NOT DEFINED CMAKE_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS)
+  set(CMAKE_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
+    OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+endif()
 
 # The C API's major: a breaking release is a new major, and adding functions
 # a new minor.
@@ -114,7 +128,7 @@ endif()
 # nothing did.
 add_custom_target(mitsuami_cargo ALL
   COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${_cargo_dir}"
-          "${CARGO}" build --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" ${_packages}
+          "${CARGO}" build --locked --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" ${_packages}
           --profile "${MITSUAMI_CARGO_PROFILE}" --no-default-features --features "${_features}"
   ${_copy_lib}
   ${_copy_plugins}
