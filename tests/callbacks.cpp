@@ -39,6 +39,9 @@ static void built() {
   info.setId("com.example.Callbacks").setName("Callbacks");
   mimi::App app(info);
   int rows = 0, cells = 0, branches = 0, draws = 0;
+  // Win32's Tree has no rows yet (a gap mitsuami lists): an empty host, which
+  // builds no branches. Check them there too once it has.
+  const int wantBranches = mimi::getToolkit() == mimi::Toolkit::eWin32 ? 0 : 2;
   mimi::Timer timer;
   app.onReady([&] {
     auto window = app.window(
@@ -136,7 +139,8 @@ static void built() {
     timer = app.timer(
         50,
         [&, ticks = 0]() mutable {
-          bool done = rows >= 3 && cells >= 6 && branches >= 2 && draws >= 1;
+          bool done =
+              rows >= 3 && cells >= 6 && branches >= wantBranches && draws >= 1;
           if (done || ++ticks == 100) app.requestExit();
         },
         mimi::TimerCreateFlagBits::eRepeat);
@@ -144,7 +148,7 @@ static void built() {
   app.run();
   CHECK(rows >= 3);
   CHECK(cells >= 6);
-  CHECK(branches >= 2);
+  CHECK(branches >= wantBranches);
   CHECK(draws >= 1);
 }
 
