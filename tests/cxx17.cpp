@@ -90,6 +90,19 @@ int main() {
     MimiColor accent = mimi::colorSemantic(mimi::SemanticColor::eLabel);
     if (accent.semantic != MIMI_SEMANTIC_COLOR_LABEL) failed = true;
     if (row.layout().direction != MIMI_LAYOUT_DIRECTION_ROW) failed = true;
+    // A parent's children replaced in one call, reordered here: what it had
+    // that isn't in the list is kept, in no tree.
+    auto list = row.add<mimi::Container>();
+    auto first = list.add<mimi::Text>("first");
+    auto second = list.add<mimi::Text>("second");
+    list.setChildren({second, first});
+    std::vector<mimi::Node> order = list.children();
+    if (order.size() != 2 || order[0].handle() != second.handle() ||
+        order[1].handle() != first.handle())
+      failed = true;
+    list.setChildren({first});
+    if (list.children().size() != 1) failed = true;
+    second.destroy();
     // Fields that share a mask bit are set together, so neither is sent as
     // zero.
     auto placed = row.add<mimi::Container>(mimi::Layout().position(
