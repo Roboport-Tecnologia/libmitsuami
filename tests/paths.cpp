@@ -1,5 +1,6 @@
 // mitsuami.hpp's paths: toApiPath and fromApiPath, which the wrapper's path
-// forms go through, and the calls that need no instance (mimi::getToolkit).
+// forms go through, text in the platform's encoding that isn't a path, and
+// the calls that need no instance (mimi::getToolkit).
 // Built and run by tests/build-systems.sh; needs no display.
 // On Windows a path is UTF-16 and the C API's WTF-8, a lone surrogate kept; on
 // Unix a path's bytes pass as they are, UTF-8 or not. Exits 1 if anything
@@ -7,6 +8,7 @@
 #include <cstdio>
 #include <mitsuami/mitsuami.hpp>
 #include <string>
+#include <vector>
 
 static int failed = 0;
 
@@ -43,6 +45,20 @@ int main() {
   same(mimi::fromApiPath(bytes.c_str()).native(), bytes,
        "the API's bytes as a path");
 #endif
+  // A reopen's arguments are text in the platform's encoding, not paths
+  // (encoding="platform"): its native string, as it was, "a//b" too.
+  const char* arguments[] = {"--open", "a//b", "caf\xc3\xa9"};
+  MimiEventDataReopened reopened{};
+  reopened.type = MIMI_TYPE_EVENT_DATA_REOPENED;
+  reopened.argumentCount = 3;
+  reopened.arguments = arguments;
+  std::vector<std::filesystem::path::string_type> got =
+      mimi::arguments(reopened);
+  if (got.size() != 3 || got[1] != mimi::fromApiPath("a//b").native() ||
+      got[1].size() != 4) {
+    std::fputs("paths.cpp: a reopen's arguments aren't as they were\n", stderr);
+    failed = 1;
+  }
   if (!mimi::fromApiPath(nullptr).empty()) {
     std::fputs("paths.cpp: NULL isn't an empty path\n", stderr);
     failed = 1;

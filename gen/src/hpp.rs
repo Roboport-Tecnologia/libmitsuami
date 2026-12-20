@@ -821,11 +821,24 @@ impl Gen<'_> {
 
     /// An event's paths as `std::filesystem::path`: a function per field the
     /// registry marks a path (or paths), named after it and overloaded by
-    /// event: `mimi::paths(dropped)`.
+    /// event: `mimi::paths(dropped)`. Text in the platform's encoding that
+    /// isn't a path (`encoding="platform"`) is the platform's native string,
+    /// converted as a path is, so nothing reads it as a path:
+    /// `mimi::arguments(reopened)`.
     fn path_helpers(&mut self, events: &[Struct]) {
         let mut out = String::new();
         for s in events {
-            for m in s.members.iter().filter(|m| m.path) {
+            for m in s.members.iter().filter(|m| m.path || m.platform_text) {
+                let (ty, what, convert) = if m.path {
+                    ("std::filesystem::path", "a path", "fromApiPath({})")
+                } else {
+                    (
+                        "std::filesystem::path::string_type",
+                        "the platform's text",
+                        "fromApiPath({}).native()",
+                    )
+                };
+                let convert = |e: &str| convert.replace("{}", e);
                 // The function's name, once: each event overloads it.
                 if !self.names.contains(&m.name) {
                     self.name(&m.name);
@@ -834,14 +847,16 @@ impl Gen<'_> {
                 if let Some(count) = m.len.as_deref().filter(|l| s.member(l).is_some()) {
                     let _ = writeln!(
                         out,
-                        "/** `{n}` of a `{0}`, as paths. */\ninline std::vector<std::filesystem::path> {n}(const {0} &event)\n{{\n    std::vector<std::filesystem::path> out_;\n    for (uint32_t i = 0; i < event.{count}; ++i)\n        out_.push_back(fromApiPath(event.{n}[i]));\n    return out_;\n}}",
-                        s.name
+                        "/** `{n}` of a `{0}`, each as {what}. */\ninline std::vector<{ty}> {n}(const {0} &event)\n{{\n    std::vector<{ty}> out_;\n    out_.reserve(event.{count});\n    for (uint32_t i = 0; i < event.{count}; ++i)\n        out_.push_back({1});\n    return out_;\n}}",
+                        s.name,
+                        convert(&format!("event.{n}[i]"))
                     );
                 } else if m.string() {
                     let _ = writeln!(
                         out,
-                        "/** `{n}` of a `{0}`, as a path. */\ninline std::filesystem::path {n}(const {0} &event) {{ return fromApiPath(event.{n}); }}",
-                        s.name
+                        "/** `{n}` of a `{0}`, as {what}. */\ninline {ty} {n}(const {0} &event) {{ return {1}; }}",
+                        s.name,
+                        convert(&format!("event.{n}"))
                     );
                 }
             }

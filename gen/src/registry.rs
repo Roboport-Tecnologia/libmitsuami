@@ -36,6 +36,9 @@ pub struct Decl {
     pub optional: bool,
     /// For a two-call count output: the buffer whose count it gives.
     pub count: Option<String>,
+    /// Text in the platform's own encoding (`encoding="platform"`: on Unix its
+    /// bytes, on Windows WTF-8) that isn't a path: a command line's arguments.
+    pub platform_text: bool,
 }
 
 impl Decl {
@@ -532,6 +535,7 @@ fn decl(node: roxmltree::Node) -> Decl {
         path: node.attribute("path") == Some("true"),
         optional: node.attribute("optional") == Some("true"),
         count: node.attribute("count").map(str::to_string),
+        platform_text: node.attribute("encoding") == Some("platform"),
     }
 }
 
