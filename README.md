@@ -472,7 +472,9 @@ tests/build-systems.sh            # and again with --no-extras
 ```
 
 It builds and installs the library with make, CMake and Meson into a
-scratch folder. Then it builds `hello` all six ways and runs each one:
+scratch folder. Their Cargo builds share one build folder (in the scratch
+folder, unless Cargo's `build.build-dir` names one), so the crates are
+built once. Then it builds `hello` all six ways and runs each one:
 make and Meson through pkg-config, CMake through `find_package`,
 `add_subdirectory` and FetchContent, and Meson as a subproject. It builds
 the counters as strict C99 and C11 and as C++20, and runs

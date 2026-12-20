@@ -39,6 +39,31 @@ fail() {
     exit 1
 }
 
+# One build folder for every packaging's Cargo build, so the crates are built
+# once: each still has its own target folder, staging and install. Not where
+# Cargo has one already (build.build-dir in the environment, or in a config it
+# reads: the checkout's and each folder above it, then CARGO_HOME's), which
+# this would override.
+configured() {
+    dir=$root
+    while :; do
+        grep -qsE '^[[:space:]]*build-dir[[:space:]]*=' "$dir/.cargo/config.toml" "$dir/.cargo/config" \
+            && return 0
+        [ "$dir" = / ] && break
+        dir=$(dirname "$dir")
+    done
+    cargo_home=${CARGO_HOME:-$HOME/.cargo}
+    grep -qsE '^[[:space:]]*build-dir[[:space:]]*=' "$cargo_home/config.toml" "$cargo_home/config"
+}
+if [ -z "${CARGO_BUILD_BUILD_DIR:-}" ] && ! configured; then
+    build_dir=$work/cargo-build
+    if [ $windows = 1 ]; then
+        build_dir=$(cygpath -m "$build_dir")
+    fi
+    export CARGO_BUILD_BUILD_DIR="$build_dir"
+    echo "cargo build folder: $CARGO_BUILD_BUILD_DIR"
+fi
+
 # Ninja on Windows, as elsewhere CMake's default makes one build folder per
 # build (Visual Studio's generator would make one per configuration), with
 # the compiler the environment chose.
