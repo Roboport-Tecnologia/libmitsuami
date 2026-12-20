@@ -70,7 +70,12 @@ unless the packaging's toolkit option names a variant (CMake's
 A variant is the same library, with one core, the same soname and the same
 C API, so it replaces the default one: a distribution ships the one it
 wants. `MITSUAMI_BACKEND` (`gtk`, `kirigami`, `winui`, `win32`) picks in a
-library that has both. `mimiGetToolkit` says which an app runs on, and
+library that has both. An app that doesn't work well on one leaves it out:
+a `MimiToolkitSelectionInfo` chained to its create info lists those it
+allows (`mimi::ToolkitSelectionInfo` and `mimi::ToolkitFlagBits` in C++),
+and the library chooses among those, `MITSUAMI_BACKEND` too. It fails with
+`MIMI_ERROR_FEATURE_UNSUPPORTED` when none can run, so the list names every
+toolkit of every platform the app ships on. `mimiGetToolkit` says which an app runs on, and
 each toolkit's native extension refuses its calls when the other runs.
 CMake's `MITSUAMI_KDE` and Meson's and make's `kde` are the `kde` variant.
 

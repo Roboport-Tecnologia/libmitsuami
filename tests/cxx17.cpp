@@ -2,7 +2,8 @@
 // and run by tests/build-systems.sh on a Broadway display: it makes a window
 // and exits on a timer. It exercises what the counter
 // doesn't: events with their data, timers, flags, the other create calls, the
-// instance's calls as the App's methods and the registry's helpers.
+// instance's calls as the App's methods, the registry's helpers, and an app
+// refusing a toolkit.
 #include <string>
 
 // Xlib first, as an app on MIMI_ROP_xlib_surface may have it: its macros
@@ -43,6 +44,23 @@ static_assert(!Captures<mimi::Button>::value, "");
 int main() {
   mimi::ApplicationInfo info;
   info.setId("com.example.Cxx17").setName("C++17");
+#if !defined(__APPLE__)
+  // An app that allows only a toolkit the library can't run (AppKit, off
+  // macOS) isn't made: its author's choice beats the variant's.
+  {
+    mimi::ToolkitSelectionInfo appKitOnly;
+    appKitOnly.setAllowedToolkits(mimi::ToolkitFlagBits::eAppkit);
+    bool refused = false;
+    try {
+      mimi::App only(mimi::InstanceCreateInfo()
+                         .setNext(&appKitOnly)
+                         .setApplicationInfo(info));
+    } catch (const mimi::Error& error) {
+      refused = error.result() == mimi::Result::eErrorFeatureUnsupported;
+    }
+    if (!refused) return 1;
+  }
+#endif
   mimi::App app(info);
   mimi::Timer timer;
   bool failed = false;
