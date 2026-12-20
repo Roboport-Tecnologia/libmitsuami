@@ -1,5 +1,5 @@
 # libmitsuami with plain make, on Linux, the BSDs and macOS:
-#   make [EXTRAS=0] [KDE=1]
+#   make [EXTRAS=0] [TOOLKIT=kde|gtk-kde] (KDE=1 is TOOLKIT=kde)
 #   make install [PREFIX=/usr/local] [DESTDIR=...]
 # Cargo builds the library; this names it for C and installs it with its
 # headers, its registry and a pkg-config file. Needs GNU make.
@@ -36,7 +36,13 @@ PACKAGES += -p mitsuami-extras-ffi
 PLUGINS += mitsuami_extras
 endif
 ifeq ($(KDE),1)
-FEATURES += kde
+TOOLKIT := kde
+endif
+ifneq ($(TOOLKIT),)
+ifeq ($(filter $(TOOLKIT),kde gtk-kde),)
+$(error TOOLKIT=$(TOOLKIT): make builds kde or gtk-kde (Windows' are CMake's and Meson's))
+endif
+FEATURES += $(TOOLKIT)
 endif
 comma := ,
 empty :=

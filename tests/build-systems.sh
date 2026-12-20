@@ -5,10 +5,12 @@
 # (pkg-config, subproject) and make (pkg-config). Builds the counter in
 # examples/counter each way it's written too, and runs the wrappers' tests.
 #
-#   tests/build-systems.sh [--no-extras] [scratch folder]
+#   tests/build-systems.sh [--no-extras] [--toolkit <toolkits>] [scratch folder]
 #
 # Extras' plug-in is built and installed beside the library unless
 # --no-extras, as by default: the library loads it as a program runs.
+# --toolkit builds one of the library's variants with each build system:
+# kde, gtk-kde (both, chosen as the app starts), win32 or win32-fallback.
 #
 # Linux, macOS and Windows. On Windows, run it in Git Bash with Visual
 # Studio's environment (a developer prompt's, or vcvars64.bat's), and
@@ -19,10 +21,15 @@ set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 extras=1
-if [ "${1:-}" = --no-extras ]; then
-    extras=0
-    shift
-fi
+# Not "toolkit": run() sets that to what hello says it runs on.
+variant=
+while [ $# -gt 0 ]; do
+    case $1 in
+        --no-extras) extras=0; shift ;;
+        --toolkit) variant=$2; shift 2 ;;
+        *) break ;;
+    esac
+done
 work=${1:-$(mktemp -d)}
 mkdir -p "$work"
 echo "scratch: $work"
@@ -75,6 +82,13 @@ fi
 
 cmake_extras=-DMITSUAMI_EXTRAS=$( [ $extras = 1 ] && echo ON || echo OFF )
 meson_extras=-Dextras=$( [ $extras = 1 ] && echo true || echo false )
+cmake_toolkit=-DMITSUAMI_TOOLKIT=$variant
+meson_toolkit=-Dtoolkit=${variant:-default}
+# A library with both Linux toolkits runs GTK's here, for the Broadway
+# display, whatever the desktop; the other is run once below.
+if [ "$variant" = gtk-kde ]; then
+    export MITSUAMI_BACKEND=gtk
+fi
 # A Windows checkout may have CRLF line ends.
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | tr -d '\r' | head -n 1)
 # The soname's version is the major: the C API's.
@@ -181,13 +195,22 @@ strict="-Wall -Wextra -pedantic -Werror"
 if [ $windows = 0 ]; then
     echo "== make"
     make -C "$root" STAGE="$work/make/stage" CARGO_DIR="$work/make/cargo" EXTRAS=$extras \
-        install PREFIX="$work/make/prefix"
+        TOOLKIT="$variant" install PREFIX="$work/make/prefix"
     check_install "$work/make/prefix"
     mkdir -p "$work/make/example"
     PKG_CONFIG_PATH="$work/make/prefix/lib/pkgconfig" \
         make -C "$root/examples/make" -B hello
     mv "$root/examples/make/hello" "$work/make/example/hello"
     run "$work/make/example/hello" "$work/make/prefix/lib"
+    # Both toolkits' native extensions, and the other toolkit when it's asked
+    # for.
+    if [ "$variant" = gtk-kde ]; then
+        both=$(LD_LIBRARY_PATH="$work/make/prefix/lib" "$work/make/example/hello")
+        echo "$both" | grep -qx 'MIMI_ROP_gtk_native [0-9]*' && echo "$both" | grep -qx 'MIMI_ROP_qt_native [0-9]*' \
+            || fail "gtk-kde: not both native extensions in: $both"
+        MITSUAMI_BACKEND=kirigami run "$work/make/example/hello" "$work/make/prefix/lib"
+        echo "$out" | grep -qx 'toolkit qt' || fail "gtk-kde: MITSUAMI_BACKEND=kirigami didn't run Qt: $out"
+    fi
 
     # The counter on the C API and with the helpers, as strict C99 and C11, and
     # on mitsuami.hpp as C++20 (and without exceptions). Built and linked, not
@@ -293,7 +316,7 @@ fi
 
 echo "== cmake"
 cmake $generator -S "$root" -B "$work/cmake/build" -DCMAKE_INSTALL_PREFIX="$work/cmake/prefix" \
-    -DCMAKE_INSTALL_LIBDIR=lib "$cmake_extras"
+    -DCMAKE_INSTALL_LIBDIR=lib "$cmake_extras" "$cmake_toolkit"
 cmake --build "$work/cmake/build"
 # Again: a build with everything staged already has to work too.
 cmake --build "$work/cmake/build"
@@ -306,12 +329,13 @@ cmake --build "$work/cmake/find-package"
 run "$work/cmake/find-package/hello"
 [ -x "$work/cmake/find-package/counter" ] || fail "find_package: no counter"
 
-cmake $generator -S "$root/examples/cmake-subdirectory" -B "$work/cmake/subdirectory" "$cmake_extras"
+cmake $generator -S "$root/examples/cmake-subdirectory" -B "$work/cmake/subdirectory" "$cmake_extras" \
+    "$cmake_toolkit"
 cmake --build "$work/cmake/subdirectory"
 run "$work/cmake/subdirectory/hello"
 
 cmake $generator -S "$root/examples/cmake-fetchcontent" -B "$work/cmake/fetchcontent" \
-    -DFETCHCONTENT_SOURCE_DIR_MITSUAMI="$root" "$cmake_extras"
+    -DFETCHCONTENT_SOURCE_DIR_MITSUAMI="$root" "$cmake_extras" "$cmake_toolkit"
 cmake --build "$work/cmake/fetchcontent"
 run "$work/cmake/fetchcontent/hello"
 
@@ -366,7 +390,9 @@ fi
 
 echo "== meson"
 meson setup --wipe "$work/meson/build" "$root" --prefix="$work/meson/prefix" --libdir=lib "$meson_extras" \
-    || meson setup "$work/meson/build" "$root" --prefix="$work/meson/prefix" --libdir=lib "$meson_extras"
+    "$meson_toolkit" \
+    || meson setup "$work/meson/build" "$root" --prefix="$work/meson/prefix" --libdir=lib "$meson_extras" \
+        "$meson_toolkit"
 meson install -C "$work/meson/build"
 check_install "$work/meson/prefix"
 
@@ -397,7 +423,7 @@ else
 fi
 rm -rf "$work/meson/subproject"
 PKG_CONFIG_PATH= meson setup "$work/meson/subproject" "$work/meson/subproject-src/example" \
-    --force-fallback-for=mitsuami "-Dmitsuami:${meson_extras#-D}"
+    --force-fallback-for=mitsuami "-Dmitsuami:${meson_extras#-D}" "-Dmitsuami:${meson_toolkit#-D}"
 meson compile -C "$work/meson/subproject"
 # Elsewhere the program finds the library through its rpath; on Windows
 # the DLL stays in the subproject's build folder.

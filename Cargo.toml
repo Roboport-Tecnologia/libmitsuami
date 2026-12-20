@@ -44,6 +44,16 @@ extras = ["dep:mitsuami-extras-ffi"]
 # Qt Quick and Kirigami instead of GTK 4 on Linux (MIMI_ROP_qt_native in
 # place of MIMI_ROP_gtk_native).
 kde = ["mitsuami-ffi/kde", "mitsuami-ffi-platform/kde"]
+# Both Linux toolkits in one library, chosen as the app starts
+# (MITSUAMI_BACKEND=gtk or kirigami, else Kirigami in a KDE session): both
+# native extensions, each refusing its calls on the other.
+gtk-kde = ["mitsuami-ffi-platform/gtk-kde"]
+# Win32 instead of WinUI 3 on Windows (MIMI_ROP_win32_native in place of
+# MIMI_ROP_winui_native).
+win32 = ["mitsuami-ffi-platform/win32"]
+# Both Windows backends, chosen as the app starts: WinUI where the Windows
+# App Runtime can run, else Win32 (MITSUAMI_BACKEND=winui or win32 picks).
+win32-fallback = ["mitsuami-ffi-platform/win32-fallback"]
 
 # Exact versions: libmitsuami is shipped as a binary. The C API isn't
 # released yet: it comes from mitsuami's c-api branch and extras' c-header

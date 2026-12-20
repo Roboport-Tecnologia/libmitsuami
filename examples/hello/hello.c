@@ -11,7 +11,9 @@ int main(void) {
          (unsigned)MIMI_VERSION_MINOR(version),
          (unsigned)MIMI_VERSION_PATCH(version));
 
-  /* Fixed when the library was built, and its *_native extension's. */
+  /* The toolkit it runs on: fixed when the library was built, or chosen as
+     the app starts in a gtk-kde or win32-fallback library. Its *_native
+     extension is the one listed below for it. */
   const char* toolkit = "unknown";
   switch (mimiGetToolkit()) {
     case MIMI_TOOLKIT_APPKIT:
@@ -25,6 +27,9 @@ int main(void) {
       break;
     case MIMI_TOOLKIT_QT:
       toolkit = "qt";
+      break;
+    case MIMI_TOOLKIT_WIN32:
+      toolkit = "win32";
       break;
     default:
       break;

@@ -54,7 +54,25 @@ beside it, on mitsuami's `c-api` branch until it's released.
 
 Building needs Rust (the version in `rust-toolchain.toml`) and a C
 compiler: on Windows, Visual Studio's (MSVC). On Linux, the GTK 4
-development files; with `kde`, Qt 6's and Kirigami's.
+development files; with `kde` or `gtk-kde`, Qt 6's and Kirigami's.
+
+The library is built for the platform's toolkit (GTK 4, WinUI 3, AppKit)
+unless the packaging's toolkit option names a variant (CMake's
+`MITSUAMI_TOOLKIT`, Meson's `toolkit`, make's `TOOLKIT`):
+
+| Variant | Toolkits | Chosen |
+| --- | --- | --- |
+| `kde` | Qt Quick and Kirigami | always |
+| `gtk-kde` | GTK 4 and Kirigami | as the app starts: Kirigami in a KDE session, else GTK |
+| `win32` | Win32 | always |
+| `win32-fallback` | WinUI 3 and Win32 | as the app starts: WinUI where its runtime runs, else Win32 |
+
+A variant is the same library, with one core, the same soname and the same
+C API, so it replaces the default one: a distribution ships the one it
+wants. `MITSUAMI_BACKEND` (`gtk`, `kirigami`, `winui`, `win32`) picks in a
+library that has both. `mimiGetToolkit` says which an app runs on, and
+each toolkit's native extension refuses its calls when the other runs.
+CMake's `MITSUAMI_KDE` and Meson's and make's `kde` are the `kde` variant.
 
 ```sh
 cmake -S . -B build
@@ -388,7 +406,7 @@ find_package(mitsuami 1.0 REQUIRED)
 target_link_libraries(app PRIVATE mitsuami::mitsuami)
 ```
 
-Options are `MITSUAMI_EXTRAS` (default `ON`), `MITSUAMI_KDE` and
+Options are `MITSUAMI_EXTRAS` (default `ON`), `MITSUAMI_TOOLKIT` and
 `MITSUAMI_CARGO_PROFILE` (default `release`). `MITSUAMI_REGISTRY_DIR` is
 the registry's folder. In-tree builds get an rpath to the staged
 library, so the app runs from its build folder.
@@ -412,7 +430,7 @@ As a subproject, put a checkout in `subprojects/mitsuami` and ask for
 `dependency('mitsuami')`. The subproject registers itself with
 `meson.override_dependency`. The registry's folder is the dependency's
 `registrydir` variable, as it is `mitsuami.pc`'s. Options are `extras` (default `true`),
-`kde` and `cargo_profile`. On Windows, a program built with the subproject finds
+`toolkit` and `cargo_profile`. On Windows, a program built with the subproject finds
 the DLL in the subproject's build folder only with that folder on `PATH`.
 
 ### make and pkg-config
@@ -469,6 +487,7 @@ header rebuilds. Without a build script:
 
 ```sh
 tests/build-systems.sh            # and again with --no-extras
+tests/build-systems.sh --toolkit gtk-kde   # a variant, with each build system
 ```
 
 It builds and installs the library with make, CMake and Meson into a

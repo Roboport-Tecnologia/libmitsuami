@@ -743,6 +743,7 @@ dependencies = [
  "mitsuami-macros",
  "mitsuami-reactive",
  "mitsuami-widgets",
+ "mitsuami-win32",
  "mitsuami-winui",
 ]
 
@@ -916,6 +917,18 @@ source = "git+https://github.com/Roboport-Tecnologia/mitsuami?branch=c-api#1f9f1
 dependencies = [
  "mitsuami-model",
  "mitsuami-reactive",
+]
+
+[[package]]
+name = "mitsuami-win32"
+version = "3.0.0-alpha.1"
+source = "git+https://github.com/Roboport-Tecnologia/mitsuami?branch=c-api#1f9f17b2596eca741beb1014109567bdb72ab933"
+dependencies = [
+ "mitsuami-core",
+ "mitsuami-widgets",
+ "raw-window-handle",
+ "windows-core",
+ "windows-link 0.100.0",
 ]
 
 [[package]]

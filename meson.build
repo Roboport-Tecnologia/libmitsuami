@@ -21,8 +21,15 @@ if get_option('extras')
   features += 'extras'
   plugins += [['mitsuami-extras-ffi', 'mitsuami_extras']]
 endif
+toolkit = get_option('toolkit')
 if get_option('kde')
-  features += 'kde'
+  if toolkit not in ['default', 'kde']
+    error('kde is toolkit=kde, not ' + toolkit)
+  endif
+  toolkit = 'kde'
+endif
+if toolkit != 'default'
+  features += toolkit
 endif
 
 version = meson.project_version()
