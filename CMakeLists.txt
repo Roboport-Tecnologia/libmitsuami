@@ -40,7 +40,8 @@ set(MITSUAMI_SOVERSION "${PROJECT_VERSION_MAJOR}")
 set(_features "")
 # What Cargo builds: the library, and the plug-ins that go beside it, in
 # mitsuami/extensions, where it loads them from as an app runs.
-set(_packages -p libmitsuami)
+# libmitsuami-files puts the headers, registry and wrappers beside it.
+set(_packages -p libmitsuami -p libmitsuami-files)
 set(_plugins "")
 if(MITSUAMI_EXTRAS)
   list(APPEND _features extras)

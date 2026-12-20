@@ -1,0 +1,25 @@
+[package]
+name = "libmitsuami-files"
+description = "libmitsuami's headers, registry and wrappers, put beside the library by its build script"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+authors = ["David Rios <david.rios.gomes@gmail.com>"]
+publish = false
+
+[features]
+# Extras' header, fragment and wrappers too, as libmitsuami's feature of
+# the name builds its plug-in.
+default = ["extras"]
+extras = ["dep:mitsuami-extras-ffi"]
+
+# The crates libmitsuami is made of, for their `links` metadata (headers
+# and registry): the same units as the library's, built once.
+[dependencies]
+mitsuami-ffi.workspace = true
+mitsuami-ffi-platform.workspace = true
+mitsuami-extras-ffi = { workspace = true, optional = true }
+
+[build-dependencies]
+libmitsuami-gen = { path = "../gen" }

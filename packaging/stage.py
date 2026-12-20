@@ -65,13 +65,17 @@ def link(name, target, out):
 def lib(args):
     env = dict(os.environ, CARGO_TARGET_DIR=str(Path(args.target_dir).resolve()))
     cmd = [os.environ.get("CARGO", "cargo"), "build", "--locked", "--manifest-path", str(ROOT / "Cargo.toml"),
-           "-p", "libmitsuami", "--profile", args.profile, "--no-default-features"]
+           "-p", "libmitsuami", "-p", "libmitsuami-files", "--profile", args.profile, "--no-default-features"]
     plugins = [p.split("=") for p in filter(None, args.plugins.split(","))]
     for package, _ in plugins:
         cmd += ["-p", package]
     if args.features:
         cmd += ["--features", args.features]
-    subprocess.run(cmd, env=env, check=True)
+    # From the checkout, as CMake and make run it: rustup picks the toolchain
+    # by the folder Cargo runs in, so rust-toolchain.toml is honoured. Run
+    # from Meson's build folder it used the default toolchain, a second build
+    # of every crate, and relinked the library the other builds share.
+    subprocess.run(cmd, env=env, check=True, cwd=ROOT)
 
     built = profile_dir(args)
     out = Path(args.out)

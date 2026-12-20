@@ -429,8 +429,8 @@ GNU make, on Linux, the BSDs and macOS.
 
 A library with extensions of its own (`mitsuami_ffi::extensions!`) can't
 be libmitsuami, but it gets the same wrappers, its extensions' included,
-from `libmitsuami-gen`, the crate in `gen/` that libmitsuami's build
-script uses. In its build script:
+from `libmitsuami-gen`, the crate in `gen/` that libmitsuami's files
+(`files/build.rs`) use. In its build script:
 
 ```toml
 [build-dependencies]

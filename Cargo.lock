@@ -662,6 +662,15 @@ dependencies = [
 name = "libmitsuami"
 version = "1.0.0"
 dependencies = [
+ "mitsuami-extras-ffi",
+ "mitsuami-ffi",
+ "mitsuami-ffi-platform",
+]
+
+[[package]]
+name = "libmitsuami-files"
+version = "1.0.0"
+dependencies = [
  "libmitsuami-gen",
  "mitsuami-extras-ffi",
  "mitsuami-ffi",

@@ -21,14 +21,22 @@ code.
   the library loads plug-ins from. A plug-in has no mitsuami in it.
 - `build.rs`: sets the soname (`libmitsuami.so.<major>`), the macOS install
   name (`@rpath/libmitsuami.<major>.dylib`) and compatibility version, and
-  copies each FFI crate's headers (`DEP_*_INCLUDE`) into
+  nothing else: a build script that runs again rebuilds and relinks its
+  crate.
+- `files/`: `libmitsuami-files`, an empty crate that nothing links, whose
+  `build.rs` copies each FFI crate's headers (`DEP_*_INCLUDE`) into
   `target[/<triple>]/<profile>/include/mitsuami/` and registry
-  (`DEP_*_REGISTRY`) into `.../share/mitsuami/registry/`. The packagings
-  copy those folders whole: which files there are depends on the features.
-  Extras' header and fragment come from its crate's folder, found with
-  `cargo metadata`: Cargo passes `DEP_*` only of crates that are linked.
+  (`DEP_*_REGISTRY`) into `.../share/mitsuami/registry/`, and generates the
+  wrappers there. It runs again for each target folder (`build.build-dir`
+  shares one build folder between them), so it's kept out of the library's
+  package. The packagings build it beside the library
+  (`-p libmitsuami -p libmitsuami-files`), and a plain `cargo build` does
+  (`default-members`). They copy those folders whole: which files there are
+  depends on the features. Extras' header and fragment come from its
+  crate's folder, found with `cargo metadata`: Cargo passes `DEP_*` only
+  of crates that are linked.
 - `gen/`: `libmitsuami-gen`, the wrappers' generator, a workspace member
-  that `build.rs` calls and any library with extensions of its own can
+  that `files/build.rs` calls and any library with extensions of its own can
   (mitsuami-ffi's `DESIGN.md` §12b). `src/registry.rs` reads `mimi.xml`
   and the fragments, `src/helpers.rs` writes `mitsuami_helpers.h` and a
   `mitsuami_<extension>_helpers.h` per extension, `src/hpp.rs`
@@ -66,13 +74,14 @@ code.
 ## Rules
 
 - Pass Cargo's target folder as `CARGO_TARGET_DIR`, never `--target-dir`.
-  `build.rs` finds the folder with `cargo metadata`, which can't see the
+  `files/build.rs` finds the folder with `cargo metadata`, which can't see the
   flag. `OUT_DIR` doesn't work for this, because `build.build-dir` (set on
   the maintainer's machine) moves it out of the target folder.
-- `build.rs` writes a file only when its content changed, and gives the
+- `files/build.rs` writes a file only when its content changed, and gives the
   copy the source's mtime (and the folder its newest file's, when a file
   came or went). Otherwise Cargo, which dates a run from its start, would
-  rerun the script and relink on every build.
+  rerun the script on every build, and everything that includes a header
+  would rebuild.
 - The version is `Cargo.toml`'s, and it is the C API's: its major and
   minor are `MIMI_CURRENT_API_VERSION`'s (the test checks what the
   library reports). CMake and the Makefile read it from there.

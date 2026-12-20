@@ -1,6 +1,14 @@
 [workspace]
-# The wrappers' generator, a crate any library's build script can use.
-members = ["gen"]
+# The wrappers' generator, a crate any library's build script can use, and
+# the package that puts the headers, registry and wrappers beside the
+# library. A plain `cargo build` builds that one too.
+members = ["gen", "files"]
+default-members = [".", "files"]
+
+[workspace.dependencies]
+mitsuami-ffi = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch = "c-api" }
+mitsuami-ffi-platform = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch = "c-api" }
+mitsuami-extras-ffi = { git = "https://github.com/Roboport-Tecnologia/mitsuami-extras", branch = "c-header" }
 
 [package]
 name = "libmitsuami"
@@ -44,13 +52,9 @@ kde = ["mitsuami-ffi/kde", "mitsuami-ffi-platform/kde"]
 # its own, so the library's is the one core whatever extras was built
 # against.
 [dependencies]
-mitsuami-ffi = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch = "c-api" }
-mitsuami-ffi-platform = { git = "https://github.com/Roboport-Tecnologia/mitsuami", branch = "c-api" }
-mitsuami-extras-ffi = { git = "https://github.com/Roboport-Tecnologia/mitsuami-extras", branch = "c-header", optional = true }
-
-# Generates the wrappers from the registry: this repository's own crate.
-[build-dependencies]
-libmitsuami-gen = { path = "gen" }
+mitsuami-ffi.workspace = true
+mitsuami-ffi-platform.workspace = true
+mitsuami-extras-ffi = { workspace = true, optional = true }
 
 [profile.release]
 lto = "thin"

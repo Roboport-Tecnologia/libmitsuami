@@ -24,7 +24,8 @@ SOVERSION := $(firstword $(subst ., ,$(VERSION)))
 
 FEATURES :=
 # What Cargo builds: the library, and the plug-ins installed beside it.
-PACKAGES := -p libmitsuami
+# libmitsuami-files puts the headers, registry and wrappers beside it.
+PACKAGES := -p libmitsuami -p libmitsuami-files
 PLUGINS :=
 # mitsuami-extras' widgets (MIMI_ROP_extras), unless EXTRAS=0: a plug-in,
 # which the library loads from mitsuami/extensions beside it.
