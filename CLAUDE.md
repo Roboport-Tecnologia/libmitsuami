@@ -48,7 +48,9 @@ code.
   What a wrapper may do comes from registry facts, never from names:
   `kinds=` (which classes get a call or a setter), `made=` (an extension's
   methods and handlers), `kind=` (an output's class), `answer=` (requests),
-  `bitvalues=` (masks), `path=` (`std::filesystem::path`), and a
+  `bitvalues=` (masks), `path=` (`std::filesystem::path`), a
+  funcpointer's parameters (a call that sets a node's callback, a
+  `PFN_` beside its `userData`, is a `T` for `node.set<T>(f)`), and a
   command's return type (only `MimiResult` calls are checked and thrown). They read the registry as any binding would;
   a fact it lacks is added in mitsuami-ffi-gen, not guessed here. It's a
   library: its dependencies are caret versions, unlike libmitsuami's.

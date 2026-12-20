@@ -127,7 +127,7 @@ another, which bemtvi ships.
 | | Linux and the BSDs | macOS | Windows |
 |---|---|---|---|
 | Library | `libmitsuami.so.<version>`, with `libmitsuami.so.<major>` and `libmitsuami.so` links | `libmitsuami.<major>.dylib` (install name `@rpath/libmitsuami.<major>.dylib`), with a `libmitsuami.dylib` link | `bin/mitsuami.dll`, and its import library `lib/mitsuami.lib` |
-| Headers | `include/mitsuami/mitsuami.h` and a `mitsuami_rop_<name>.h` per extension (every platform's, and extras' unless it's off); the wrappers generated for them: `mitsuami_helpers.h`, `mitsuami.hpp` (the `mitsuami++` component), an extension's `mitsuami_rop_<name>_helpers.h` where it makes nodes or sends events, and its `mitsuami_rop_<name>.hpp` where it has enums too | same | same |
+| Headers | `include/mitsuami/mitsuami.h` and a `mitsuami_rop_<name>.h` per extension (every platform's, and extras' unless it's off); the wrappers generated for them: `mitsuami_helpers.h`, `mitsuami.hpp` (the `mitsuami++` component), an extension's `mitsuami_rop_<name>_helpers.h` where it makes nodes or sends events, and its `mitsuami_rop_<name>.hpp` where it makes nodes, sends events, has enums or sets a callback on a node | same | same |
 | Plug-ins | `lib/mitsuami/extensions/libmitsuami_extras.so`, unless extras is off: where the library looks for any | `lib/mitsuami/extensions/libmitsuami_extras.dylib` | `bin/mitsuami/extensions/mitsuami_extras.dll` |
 | Registry | `share/mitsuami/registry/`: `mimi.xml` and a fragment per extension, for generating bindings | same | same |
 | CMake | `lib/cmake/mitsuami/` | same | same |
@@ -352,10 +352,12 @@ return app.run();
   failed create gives a null node, and the debug messenger says why. An
   exception thrown by a handler ends the loop and `run()` throws it.
 
-Each extension that makes nodes, sends events or has enums of its own has
-them in a header of its own, `mitsuami/mitsuami_<extension>.hpp`: its
-enums and flags, an alias per event (for `on<E>`), and a class per call
-that makes a node, whose base is the class of the kind it makes. The
+Each extension that makes nodes, sends events, has enums of its own or
+sets a callback on a node has them in a header of its own,
+`mitsuami/mitsuami_<extension>.hpp`: its enums and flags, an alias per
+event (for `on<E>`), a class per call that makes a node, whose base is the
+class of the kind it makes, and a type per call that sets a callback on a
+node. The
 calls the registry says take that node are its methods (its requests with
 a handler or awaited, its paths as `std::filesystem::path`), and the
 events only its nodes send are its handlers: `editor.onEditorExited(f)`.
@@ -367,6 +369,22 @@ mimi::App app{{.id = "com.example.Notes"}, mimi::App::printMessage, {MIMI_ROP_EX
 auto notes = column.add<mimi::TextAreaROP>(mimi::TextAreaCreateInfoROP{.placeholder = "Notes"},
                                            mimi::Layout{}.grow(1));
 notes.setTextAreaValue("Some text");
+```
+
+A platform's tweak is one of those: `node.set<T>(f)` sets it on any node,
+with a lambda taking the node and the native object, as the C callback
+gives it (a `void *`: GTK's `GtkWidget *`, Qt's `QObject *`, WinUI's
+`IInspectable *`, Win32's `HWND`, AppKit's `NSView *`). The App keeps the
+lambda until the node is destroyed, as a row builder; a later `set`
+replaces it and frees the one before, and `node.set<T>()` takes it away.
+It runs while the platform changes the tree, so it may make no mimi calls:
+
+```cpp
+mimi::App app{{.id = "com.example.Tweaked"}, mimi::App::printMessage, {MIMI_ROP_GTK_NATIVE_EXTENSION_NAME}};
+// …
+button.set<mimi::GtkTweakROP>([](mimi::Node, void *widget) {
+    gtk_widget_add_css_class(static_cast<GtkWidget *>(widget), "suggested-action");
+});
 ```
 
 Their calls come from `mimiGetInstanceProcAddr`, so without the extension
@@ -508,7 +526,9 @@ wrappers did): on Linux on a Broadway display, GTK's in-memory one, where
 where their windows show for a moment. They are `helpers.c` (the C
 helpers), `cxx17.cpp` (C++17's chained setters), `requests.cpp` (handlers,
 awaiting, cancelling), `callbacks.cpp` (rows, cells and drawing by
-lambdas, the node methods), `embedded.cpp` (a host's loop), `paths.cpp`
+lambdas, the node methods), `tweaks.cpp` (the running toolkit's tweak by
+a lambda, kept and freed; with both Linux toolkits on Qt's offscreen
+display too), `embedded.cpp` (a host's loop), `paths.cpp`
 (`toApiPath` and `fromApiPath`, no display) and, with extras,
 `extras_helpers.c` and `extras.cpp`. Where clang-format and clang-tidy are
 installed it also checks the installed wrappers are formatted and that the

@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 
 /// A C declaration: a struct member or a command parameter.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Decl {
     pub name: String,
     /// The whole C type, as `const char*` or `MimiNode`.
@@ -202,6 +202,20 @@ pub struct Registry {
     /// The inline functions the header defines (`<helpers>`), which make a
     /// value: `mimiLengthPoints`.
     pub helpers: Vec<Helper>,
+    /// The callbacks' types.
+    pub funcpointers: Vec<FuncPointer>,
+}
+
+/// A function pointer type the registry declares (`category="funcpointer"`):
+/// a callback the library calls.
+#[derive(Clone, Debug)]
+pub struct FuncPointer {
+    /// `PFN_mimiGtkTweakCallbackROP`.
+    pub name: String,
+    /// What it returns: `void`.
+    pub ret: String,
+    /// Its parameters, in order: `MimiNode node, void* widget, void* userData`.
+    pub params: Vec<Decl>,
 }
 
 /// A helper the registry defines: a function that makes a `returns` from
@@ -275,6 +289,9 @@ impl Registry {
                         (child_text(ty, "name"), ty.attribute("bitvalues"))
                 {
                     self.bitmasks.push((flags.to_string(), bits.to_string()));
+                }
+                if ty.attribute("category") == Some("funcpointer") {
+                    self.funcpointers.push(funcpointer(ty));
                 }
                 if ty.attribute("category") == Some("struct") {
                     self.structs.push(Struct {
@@ -376,6 +393,10 @@ impl Registry {
 
     pub fn structure(&self, name: &str) -> Option<&Struct> {
         self.structs.iter().find(|s| s.name == name)
+    }
+
+    pub fn funcpointer(&self, name: &str) -> Option<&FuncPointer> {
+        self.funcpointers.iter().find(|f| f.name == name)
     }
 
     pub fn command(&self, name: &str) -> Option<&Command> {
@@ -540,6 +561,50 @@ fn decl(node: roxmltree::Node) -> Decl {
         optional: node.attribute("optional") == Some("true"),
         count: node.attribute("count").map(str::to_string),
         platform_text: node.attribute("encoding") == Some("platform"),
+    }
+}
+
+/// `typedef <type>void</type> (*<name>PFN_…</name>)(<type>MimiNode</type>
+/// <name>node</name>, <type>void</type>* <name>userData</name>);`: its
+/// return type before the name, then a parameter per `<name>`, whose type is
+/// the text since the one before, the punctuation between them aside.
+fn funcpointer(node: roxmltree::Node) -> FuncPointer {
+    let (mut name, mut ret, mut params) = (None, String::new(), Vec::new());
+    let (mut ty, mut base) = (String::new(), String::new());
+    for c in node.children() {
+        match c.tag_name().name() {
+            "comment" => {}
+            "type" => {
+                base = c.text().unwrap_or_default().to_string();
+                if name.is_none() {
+                    ret = base.clone();
+                } else {
+                    ty.push_str(&base);
+                }
+            }
+            "name" if name.is_none() => name = c.text().map(str::to_string),
+            "name" => params.push(Decl {
+                name: c.text().expect("a parameter's name").to_string(),
+                ty: std::mem::take(&mut ty)
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                base: std::mem::take(&mut base),
+                ..Decl::default()
+            }),
+            _ if name.is_some() && c.is_text() => ty.extend(
+                c.text()
+                    .unwrap_or_default()
+                    .chars()
+                    .filter(|ch| !"(),;".contains(*ch)),
+            ),
+            _ => {}
+        }
+    }
+    FuncPointer {
+        name: name.expect("a function pointer's name"),
+        ret,
+        params,
     }
 }
 
