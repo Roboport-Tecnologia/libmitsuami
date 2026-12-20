@@ -103,6 +103,9 @@ pub struct Value {
     pub extension: Option<String>,
     /// For a text property: its text is a path (see `Decl::path`).
     pub path: bool,
+    /// For a text property: its text is in the platform's encoding and not a
+    /// path (see `Decl::platform_text`).
+    pub platform_text: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -490,6 +493,7 @@ fn value(e: roxmltree::Node) -> Value {
         text: e.attribute("text").map(str::to_string),
         value_enum: e.attribute("enum").map(str::to_string),
         path: e.attribute("path") == Some("true"),
+        platform_text: e.attribute("encoding") == Some("platform"),
         extension: None,
     }
 }

@@ -13,6 +13,29 @@ use crate::registry::{Decl, Enum, Registry, Setter, Struct, camel};
 /// `mitsuami.hpp`, and a `mitsuami_<extension>.hpp` for each extension
 /// that makes nodes, as (file name, text).
 pub fn generate_all(registry: &Registry) -> Vec<(String, String)> {
+    // Platform text the app writes (a call's input or a property) has no C++ form
+    // yet: given as UTF-8 text it would be a guess. One that has the fact gets
+    // its form then.
+    for c in &registry.commands {
+        if let Some(p) = c
+            .params
+            .iter()
+            .find(|p| p.platform_text && p.ty.starts_with("const"))
+        {
+            panic!(
+                "{}'s {} is encoding=\"platform\", which mitsuami.hpp can't take yet",
+                c.name, p.name
+            );
+        }
+    }
+    for e in &registry.enums {
+        if let Some(v) = e.values.iter().find(|v| v.platform_text) {
+            panic!(
+                "{} is encoding=\"platform\", which mitsuami.hpp can't set yet",
+                v.name
+            );
+        }
+    }
     let mut g = Gen {
         r: registry,
         out: String::new(),
