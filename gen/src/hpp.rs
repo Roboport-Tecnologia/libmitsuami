@@ -2410,6 +2410,9 @@ class Request;
 
 namespace detail {
 using Handler = std::function<void(const MimiEventDataBaseHeader *)>;
+/** A handler as the App keeps it: shared, so an event holds it while it runs (it may replace
+    or remove itself) for a count, not a copy of what it captured. */
+using Kept = std::shared_ptr<const Handler>;
 inline MimiInstance instanceOf(const Node &node);
 inline MimiInstance appInstance(const App &app);
 inline MimiNode createNode(const Node &parent, MimiNodeKind kind, const char *text, const Layout &layout);
@@ -2660,7 +2663,7 @@ public:
     /** Calls `f` on every `E`, whatever it's about, after the handlers of its node. */
     template <class E, class F> App &on(F f)
     {
-        handlers_[EventTraits<E>::type] = detail::handler<E>(std::move(f));
+        handlers_[EventTraits<E>::type] = std::make_shared<const detail::Handler>(detail::handler<E>(std::move(f)));
         return *this;
     }
 
@@ -2808,26 +2811,26 @@ private:
                 }
                 auto found = handlers.find(event->type);
                 if (found != handlers.end())
-                    found->second(event);
+                    (*found->second)(event);
             } else if (node != nodes_.end()) {
                 auto found = node->second.find(event->type);
                 if (found != node->second.end()) {
-                    detail::Handler handler = found->second;
-                    handler(event);
+                    detail::Kept handler = found->second;
+                    (*handler)(event);
                 }
             }
         }
         if (event->type == MIMI_TYPE_EVENT_DATA_TIMER_FIRED) {
             auto found = timers_.find(reinterpret_cast<const MimiEventDataTimerFired *>(event)->timer);
             if (found != timers_.end()) {
-                std::function<void()> handler = found->second;
-                handler();
+                std::shared_ptr<const std::function<void()>> handler = found->second;
+                (*handler)();
             }
         }
         auto found = handlers_.find(event->type);
         if (found != handlers_.end()) {
-            detail::Handler handler = found->second;
-            handler(event);
+            detail::Kept handler = found->second;
+            (*handler)(event);
         }
         // An embedded instance's last event: its timers ended with it.
         if (event->type == MIMI_TYPE_EVENT_DATA_INSTANCE_ENDED) {
@@ -2843,9 +2846,9 @@ private:
 #if !defined(MIMI_HPP_NO_EXCEPTIONS)
     std::exception_ptr pending_;
 #endif
-    std::unordered_map<MimiNode, std::unordered_map<detail::IntegerOf<MimiStructureType>, detail::Handler>> nodes_;
-    std::unordered_map<detail::IntegerOf<MimiStructureType>, detail::Handler> handlers_;
-    std::unordered_map<MimiTimer, std::function<void()>> timers_;
+    std::unordered_map<MimiNode, std::unordered_map<detail::IntegerOf<MimiStructureType>, detail::Kept>> nodes_;
+    std::unordered_map<detail::IntegerOf<MimiStructureType>, detail::Kept> handlers_;
+    std::unordered_map<MimiTimer, std::shared_ptr<const std::function<void()>>> timers_;
     std::unordered_map<MimiRequest, detail::Handler> requests_;
     std::unordered_map<MimiNode, std::unique_ptr<detail::Callback>> callbacks_;
 };
@@ -2899,13 +2902,13 @@ template <class F> Timer App::timer(uint32_t intervalMilliseconds, F f, TimerCre
     detail::check(result, "mimiCreateTimer");
     if (MIMI_FAILED(result))
         return Timer();
-    timers_[timer] = std::function<void()>(std::move(f));
+    timers_[timer] = std::make_shared<const std::function<void()>>(std::move(f));
     return Timer(*this, timer);
 }
 
 template <class E, class F> void Node::listen(F f) const
 {
-    app_->nodes_[node_][EventTraits<E>::type] = detail::handler<E>(std::move(f));
+    app_->nodes_[node_][EventTraits<E>::type] = std::make_shared<const detail::Handler>(detail::handler<E>(std::move(f)));
 }
 
 template <class E, class F> Request detail::request(App &app, MimiResult result, MimiRequest made, const char *function, F f)
