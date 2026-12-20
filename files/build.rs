@@ -75,6 +75,9 @@ fn main() {
     sync(&registry, &fragments, &[], made);
 
     println!("cargo:rerun-if-changed=build.rs");
+    // A lock move gives the crates another checkout, whose files these copy:
+    // run again then, whatever else Cargo sees change.
+    println!("cargo:rerun-if-changed=../Cargo.lock");
     // The wrappers are laid out by it where it's installed.
     println!("cargo:rerun-if-env-changed=CLANG_FORMAT");
     // A run is cached by build folder, which `build.build-dir` can share
