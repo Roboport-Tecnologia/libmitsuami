@@ -28,7 +28,16 @@ if get_option('kde')
   endif
   toolkit = 'kde'
 endif
-if toolkit != 'default'
+# Linux's is gtk-kde: GTK 4 linked, and Kirigami loaded as the app starts
+# where Qt and Kirigami are installed, so the library needs no Qt to run.
+if toolkit == 'default' and host_machine.system() == 'linux'
+  toolkit = 'gtk-kde'
+endif
+if toolkit == 'gtk'
+  if host_machine.system() in ['windows', 'darwin']
+    error('toolkit=gtk: GTK 4 is Linux\'s and the BSDs\' toolkit')
+  endif
+elif toolkit != 'default'
   features += toolkit
 endif
 

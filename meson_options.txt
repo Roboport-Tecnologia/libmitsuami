@@ -3,7 +3,7 @@ option('extras', type: 'boolean', value: true,
 option('kde', type: 'boolean', value: false,
   description: 'Qt Quick and Kirigami instead of GTK 4 on Linux (toolkit=kde)')
 option('toolkit', type: 'combo', value: 'default',
-  choices: ['default', 'kde', 'gtk-kde', 'win32', 'win32-fallback'],
-  description: 'The toolkits the library is built with: the platform\'s, or kde, gtk-kde (both, chosen as the app starts), win32, win32-fallback (WinUI, else Win32)')
+  choices: ['default', 'gtk', 'kde', 'gtk-kde', 'win32', 'win32-fallback'],
+  description: 'The toolkits the library is built with: the platform\'s (on Linux gtk-kde), or gtk (GTK 4 alone), kde, gtk-kde (GTK 4 and Kirigami, chosen as the app starts), win32, win32-fallback (WinUI, else Win32)')
 option('cargo_profile', type: 'string', value: 'release',
   description: 'The Cargo profile to build the library with')

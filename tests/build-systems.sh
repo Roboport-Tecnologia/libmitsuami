@@ -10,7 +10,8 @@
 # Extras' plug-in is built and installed beside the library unless
 # --no-extras, as by default: the library loads it as a program runs.
 # --toolkit builds one of the library's variants with each build system:
-# kde, gtk-kde (both, chosen as the app starts), win32 or win32-fallback.
+# gtk (GTK 4 alone), kde, gtk-kde (both, chosen as the app starts: Linux's
+# default), win32 or win32-fallback. Without it, each builds its default.
 #
 # Linux, macOS and Windows. On Windows, run it in Git Bash with Visual
 # Studio's environment (a developer prompt's, or vcvars64.bat's), and
@@ -84,9 +85,15 @@ cmake_extras=-DMITSUAMI_EXTRAS=$( [ $extras = 1 ] && echo ON || echo OFF )
 meson_extras=-Dextras=$( [ $extras = 1 ] && echo true || echo false )
 cmake_toolkit=-DMITSUAMI_TOOLKIT=$variant
 meson_toolkit=-Dtoolkit=${variant:-default}
+# The variant built: the one asked for, else the platform's default (on
+# Linux gtk-kde).
+built=$variant
+if [ -z "$built" ] && [ "$(uname -s)" = Linux ]; then
+    built=gtk-kde
+fi
 # A library with both Linux toolkits runs GTK's here, for the Broadway
 # display, whatever the desktop; the other is run once below.
-if [ "$variant" = gtk-kde ]; then
+if [ "$built" = gtk-kde ]; then
     export MITSUAMI_BACKEND=gtk
 fi
 # A Windows checkout may have CRLF line ends.
@@ -204,7 +211,7 @@ if [ $windows = 0 ]; then
     run "$work/make/example/hello" "$work/make/prefix/lib"
     # Both toolkits' native extensions, and the other toolkit when it's asked
     # for.
-    if [ "$variant" = gtk-kde ]; then
+    if [ "$built" = gtk-kde ]; then
         both=$(LD_LIBRARY_PATH="$work/make/prefix/lib" "$work/make/example/hello")
         echo "$both" | grep -qx 'MIMI_ROP_gtk_native [0-9]*' && echo "$both" | grep -qx 'MIMI_ROP_qt_native [0-9]*' \
             || fail "gtk-kde: not both native extensions in: $both"
@@ -303,7 +310,7 @@ if [ $windows = 0 ]; then
             GDK_BACKEND=broadway BROADWAY_DISPLAY=$display LD_LIBRARY_PATH="$work/make/prefix/lib" \
                 timeout 60 "$work/make/example/$test" || fail "tests/$test failed"
         done
-        if [ "$variant" = gtk-kde ]; then
+        if [ "$built" = gtk-kde ]; then
             MITSUAMI_BACKEND=kirigami QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="$work/make/prefix/lib" \
                 timeout 60 "$work/make/example/tweaks" || fail "tests/tweaks failed on Qt"
         fi

@@ -1,5 +1,6 @@
 # libmitsuami with plain make, on Linux, the BSDs and macOS:
-#   make [EXTRAS=0] [TOOLKIT=kde|gtk-kde] (KDE=1 is TOOLKIT=kde)
+#   make [EXTRAS=0] [TOOLKIT=gtk|kde|gtk-kde] (KDE=1 is TOOLKIT=kde; on
+#   Linux gtk-kde is the default)
 #   make install [PREFIX=/usr/local] [DESTDIR=...]
 # Cargo builds the library; this names it for C and installs it with its
 # headers, its registry and a pkg-config file. Needs GNU make.
@@ -38,9 +39,21 @@ endif
 ifeq ($(KDE),1)
 TOOLKIT := kde
 endif
-ifneq ($(TOOLKIT),)
+# Linux's is gtk-kde: GTK 4 linked, and Kirigami loaded as the app starts
+# where Qt and Kirigami are installed, so the library needs no Qt to run.
+# (override: TOOLKIT= on the command line means the default too.)
+ifeq ($(TOOLKIT),)
+ifeq ($(shell uname -s),Linux)
+override TOOLKIT := gtk-kde
+endif
+endif
+ifeq ($(TOOLKIT),gtk)
+ifeq ($(shell uname -s),Darwin)
+$(error TOOLKIT=gtk: GTK 4 is Linux's and the BSDs' toolkit)
+endif
+else ifneq ($(TOOLKIT),)
 ifeq ($(filter $(TOOLKIT),kde gtk-kde),)
-$(error TOOLKIT=$(TOOLKIT): make builds kde or gtk-kde (Windows' are CMake's and Meson's))
+$(error TOOLKIT=$(TOOLKIT): make builds gtk, kde or gtk-kde (Windows' are CMake's and Meson's))
 endif
 FEATURES += $(TOOLKIT)
 endif

@@ -53,17 +53,19 @@ beside it, on mitsuami's `c-api` branch until it's released.
 ## Getting started
 
 Building needs Rust (the version in `rust-toolchain.toml`) and a C
-compiler: on Windows, Visual Studio's (MSVC). On Linux, the GTK 4
-development files; with `kde` or `gtk-kde`, Qt 6's and Kirigami's.
+compiler: on Windows, Visual Studio's (MSVC). On Linux, the GTK 4 and
+libadwaita development files, and Qt 6's and Kirigami's (but with the `gtk`
+variant): Linux's default library carries a Kirigami shim built against Qt.
 
-The library is built for the platform's toolkit (GTK 4, WinUI 3, AppKit)
-unless the packaging's toolkit option names a variant (CMake's
-`MITSUAMI_TOOLKIT`, Meson's `toolkit`, make's `TOOLKIT`):
+The library is built for the platform's toolkits (on Linux `gtk-kde`,
+elsewhere WinUI 3 or AppKit) unless the packaging's toolkit option names a
+variant (CMake's `MITSUAMI_TOOLKIT`, Meson's `toolkit`, make's `TOOLKIT`):
 
 | Variant | Toolkits | Chosen |
 | --- | --- | --- |
+| `gtk-kde` (Linux's default) | GTK 4, and Kirigami loaded as the app starts | Kirigami in a KDE session where it can run, else GTK |
+| `gtk` | GTK 4 | always |
 | `kde` | Qt Quick and Kirigami | always |
-| `gtk-kde` | GTK 4 and Kirigami | as the app starts: Kirigami in a KDE session, else GTK |
 | `win32` | Win32 | always |
 | `win32-fallback` | WinUI 3 and Win32 | as the app starts: WinUI where its runtime runs, else Win32 |
 
@@ -78,6 +80,23 @@ and the library chooses among those, `MITSUAMI_BACKEND` too. It fails with
 toolkit of every platform the app ships on. `mimiGetToolkit` says which an app runs on, and
 each toolkit's native extension refuses its calls when the other runs.
 CMake's `MITSUAMI_KDE` and Meson's and make's `kde` are the `kde` variant.
+
+`gtk-kde` links GTK 4 and libadwaita, not Qt. Its Kirigami shim, a library
+of its own linked against Qt, is carried inside it and loaded as an app
+starts on Kirigami. In a KDE session the app runs on Kirigami where Qt's
+libraries load and Kirigami's QML modules and KDE's style
+(`qqc2-desktop-style`) are installed. Elsewhere it runs on GTK, and in KDE
+it warns why ("running on GTK, as Kirigami can't run here: …"). One build is
+packaged two ways on Linux:
+
+| Package | Depends on | Conflicts with |
+| --- | --- | --- |
+| `libmitsuami` | GTK 4, libadwaita | `libmitsuami-with-kirigami` |
+| `libmitsuami-with-kirigami` | GTK 4, libadwaita, Qt 6 (Core, Gui, Qml, Quick, QuickControls2, Widgets, DBus), Kirigami, `qqc2-desktop-style` | `libmitsuami` |
+
+They hold the same files: `libmitsuami` runs on Kirigami in KDE wherever
+Qt and Kirigami happen to be installed, and `libmitsuami-with-kirigami`
+makes sure they are.
 
 ```sh
 cmake -S . -B build
