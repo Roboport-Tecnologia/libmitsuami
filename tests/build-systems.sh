@@ -301,13 +301,27 @@ if [ $windows = 0 ]; then
         wrapper_tests="$wrapper_tests extras_helpers extras"
     fi
     if [ "$(uname -s)" = Linux ] && command -v gtk4-broadwayd >/dev/null; then
-        display=:$(( $$ % 1000 + 100 ))
-        gtk4-broadwayd "$display" >/dev/null 2>&1 &
+        # A runtime folder of its own, where the display's socket goes: a second gtk4-broadwayd on a
+        # taken display replaces the first one's socket, then deletes it, and both runs lose theirs.
+        # Its page is on a socket there too, so no port is open.
+        runtime=$(mktemp -d)
+        display=:5
+        XDG_RUNTIME_DIR=$runtime gtk4-broadwayd --unixsocket "$runtime/http" "$display" \
+            >"$runtime/log" 2>&1 &
         broadway=$!
-        trap 'kill $broadway 2>/dev/null || true' EXIT
-        sleep 1
+        trap 'kill $broadway 2>/dev/null || true; rm -rf "$runtime"' EXIT
+        tries=0
+        until ls "$runtime"/broadway*.socket >/dev/null 2>&1; do
+            tries=$((tries + 1))
+            if [ $tries -gt 50 ] || ! kill -0 $broadway 2>/dev/null; then
+                cat "$runtime/log" >&2
+                fail "gtk4-broadwayd didn't start"
+            fi
+            sleep 0.1
+        done
         for test in $wrapper_tests; do
-            GDK_BACKEND=broadway BROADWAY_DISPLAY=$display LD_LIBRARY_PATH="$work/make/prefix/lib" \
+            XDG_RUNTIME_DIR=$runtime GDK_BACKEND=broadway BROADWAY_DISPLAY=$display \
+                LD_LIBRARY_PATH="$work/make/prefix/lib" \
                 timeout 60 "$work/make/example/$test" || fail "tests/$test failed"
         done
         if [ "$built" = gtk-kde ]; then
