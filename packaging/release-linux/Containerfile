@@ -1,0 +1,14 @@
+# Where packaging/release-linux.sh builds the library: Debian 13, for its Qt
+# 6.8 and glibc 2.41. Kirigami's shim doesn't load on a Qt older than the one
+# it was built against, so this is the oldest Qt a release runs on.
+FROM docker.io/library/debian:13
+ARG RUST
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        binutils ca-certificates clang-format gcc g++ make pkg-config rustup xz-utils \
+        libclang-dev libgtk-4-dev libadwaita-1-dev \
+        qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev \
+        libkirigami-dev qml6-module-org-kde-desktop \
+    && apt-get clean
+# Over rust-toolchain.toml, whose components a build doesn't need.
+ENV RUSTUP_TOOLCHAIN=$RUST
+RUN rustup toolchain install "$RUST" --profile minimal

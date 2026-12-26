@@ -66,6 +66,12 @@ code.
   generates it with cargo-about (`about.toml` has the licences accepted):
   run it when a lock move or a new toolchain changes what's linked. The
   test's check says when (`--check`, where cargo-about is installed).
+- `packaging/release-linux.sh`: the Linux library as a release has it, built
+  from HEAD in a Debian 13 container (`packaging/release-linux/`, podman): the
+  shim doesn't load on a Qt older than its own, so it's built against the
+  oldest. It leaves a `.tar.xz` for the bindings' packages. Its target folder
+  is new each time: with vendored crates, one kept from before a lock move
+  gives a library of old and new crates, with no error.
 - `examples/`: one hello program, and a folder per way of building it;
   `examples/counter/`, the counter written each way (on the API, with the
   helpers, in C++).

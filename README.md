@@ -102,7 +102,11 @@ Building the shim needs Qt 6.5 or newer, and running on it Kirigami 6.13
 or newer (Debian 13's). The shim also needs a Qt no older than the minor
 version it was built against: built against Qt 6.12, it doesn't load on Qt
 6.8, and the app runs on GTK there. Build a library meant for several
-distributions against the oldest Qt it should run on.
+distributions against the oldest Qt it should run on:
+`packaging/release-linux.sh` does, in a Debian 13 container (it needs
+podman), and leaves an install as
+`target/release-linux/out/libmitsuami-<version>-linux-<arch>.tar.xz`. That
+library needs glibc 2.34, and Qt 6.8 to run on Kirigami.
 
 ```sh
 cmake -S . -B build
