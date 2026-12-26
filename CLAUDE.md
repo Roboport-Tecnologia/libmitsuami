@@ -60,6 +60,12 @@ code.
   and puts the plug-ins it built in `lib/mitsuami/extensions` (staged
   beside the built library too, so what runs before an install finds
   them). Meson does this through `packaging/stage.py`.
+- `THIRD-PARTY-NOTICES.txt`: the licences of the crates and Rust's standard
+  library, which a binary has to carry; the packagings install it with
+  libmitsuami's own in `share/licenses/mitsuami`. `packaging/notices.py`
+  generates it with cargo-about (`about.toml` has the licences accepted):
+  run it when a lock move or a new toolchain changes what's linked. The
+  test's check says when (`--check`, where cargo-about is installed).
 - `examples/`: one hello program, and a folder per way of building it;
   `examples/counter/`, the counter written each way (on the API, with the
   helpers, in C++).

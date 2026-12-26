@@ -165,6 +165,9 @@ check_install() {
         "$registry/mimi.xml" "$registry/mimi_rop_wayland_surface.xml"; do
         [ -f "$f" ] || fail "$prefix: no $f"
     done
+    for f in LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.txt; do
+        cmp -s "$root/$f" "$prefix/share/licenses/mitsuami/$f" || fail "$prefix: no $f, or another one"
+    done
     # Plug-ins go beside the library, where it looks: with the DLL on Windows.
     if [ $windows = 1 ]; then
         plugin=$prefix/bin/mitsuami/extensions/mitsuami_extras.dll
@@ -196,6 +199,14 @@ check_install() {
 
 meson_version=$(sed -n "s/^  version: '\([^']*\)'.*/\1/p" "$root/meson.build" | tr -d '\r')
 [ "$meson_version" = "$version" ] || fail "meson.build says $meson_version, Cargo.toml $version"
+
+# The third-party notices are what Cargo.lock's crates and the toolchain say.
+if cargo about --version >/dev/null 2>&1; then
+    python3 "$root/packaging/notices.py" --check || fail "THIRD-PARTY-NOTICES.txt"
+    echo "ok: THIRD-PARTY-NOTICES.txt is up to date"
+else
+    echo "skipped: checking THIRD-PARTY-NOTICES.txt (needs cargo-about)"
+fi
 
 strict="-Wall -Wextra -pedantic -Werror"
 

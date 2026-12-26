@@ -83,6 +83,8 @@ CARGO_LIB := libmitsuami.so
 PLUGIN_FILES := $(patsubst %,lib%.so,$(PLUGINS))
 LINKS := libmitsuami.so.$(SOVERSION):$(LIB) libmitsuami.so:libmitsuami.so.$(SOVERSION)
 endif
+# What a binary carries: libmitsuami's licences, and those of what's in it.
+LICENSES := LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.txt
 LINK_NAMES := $(foreach l,$(LINKS),$(firstword $(subst :, ,$(l))))
 # $(call make_links,<folder>)
 make_links = $(foreach l,$(LINKS),ln -sf $(lastword $(subst :, ,$(l))) $(1)/$(firstword $(subst :, ,$(l)));)
@@ -114,20 +116,22 @@ $(STAGE)/%.pc: %.pc.in FORCE
 
 install: all
 	$(INSTALL) -d $(DESTDIR)$(LIBDIR)/pkgconfig $(DESTDIR)$(INCLUDEDIR)/mitsuami \
-		$(DESTDIR)$(DATADIR)/mitsuami/registry
+		$(DESTDIR)$(DATADIR)/mitsuami/registry $(DESTDIR)$(DATADIR)/licenses/mitsuami
 	$(INSTALL) -m 755 $(STAGE)/lib/$(LIB) $(DESTDIR)$(LIBDIR)/$(LIB)
 	$(call make_links,$(DESTDIR)$(LIBDIR))
 	$(INSTALL) -d $(DESTDIR)$(LIBDIR)/mitsuami/extensions
 	$(foreach f,$(PLUGIN_FILES),$(INSTALL) -m 755 $(STAGE)/lib/mitsuami/extensions/$(f) $(DESTDIR)$(LIBDIR)/mitsuami/extensions/;)
 	$(INSTALL) -m 644 $(STAGE)/include/mitsuami/* $(DESTDIR)$(INCLUDEDIR)/mitsuami/
 	$(INSTALL) -m 644 $(STAGE)/share/mitsuami/registry/* $(DESTDIR)$(DATADIR)/mitsuami/registry/
+	$(INSTALL) -m 644 $(LICENSES) $(DESTDIR)$(DATADIR)/licenses/mitsuami/
 	$(INSTALL) -m 644 $(STAGE)/mitsuami.pc $(STAGE)/mitsuami++.pc $(DESTDIR)$(LIBDIR)/pkgconfig/
 
 uninstall:
 	rm -f $(DESTDIR)$(LIBDIR)/$(LIB) $(addprefix $(DESTDIR)$(LIBDIR)/,$(LINK_NAMES))
 	rm -f $(addprefix $(DESTDIR)$(LIBDIR)/mitsuami/extensions/,$(PLUGIN_FILES))
 	-rmdir $(DESTDIR)$(LIBDIR)/mitsuami/extensions $(DESTDIR)$(LIBDIR)/mitsuami 2>/dev/null
-	rm -rf $(DESTDIR)$(INCLUDEDIR)/mitsuami $(DESTDIR)$(DATADIR)/mitsuami
+	rm -rf $(DESTDIR)$(INCLUDEDIR)/mitsuami $(DESTDIR)$(DATADIR)/mitsuami \
+		$(DESTDIR)$(DATADIR)/licenses/mitsuami
 	rm -f $(DESTDIR)$(LIBDIR)/pkgconfig/mitsuami.pc $(DESTDIR)$(LIBDIR)/pkgconfig/mitsuami++.pc
 
 clean:

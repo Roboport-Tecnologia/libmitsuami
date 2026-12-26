@@ -129,6 +129,10 @@ registry = custom_target('mitsuami-registry',
   install_dir: get_option('datadir') / 'mitsuami',
 )
 
+# What a binary carries: libmitsuami's licences, and those of what's in it.
+install_data('LICENSE-MIT', 'LICENSE-APACHE', 'THIRD-PARTY-NOTICES.txt',
+  install_dir: get_option('datadir') / 'licenses' / 'mitsuami')
+
 mitsuami_dep = declare_dependency(
   link_with: lib[link_index],
   include_directories: include_directories('include'),

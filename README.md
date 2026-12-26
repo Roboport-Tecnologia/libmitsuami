@@ -592,3 +592,12 @@ generated wrappers are analyzed through what includes them.
 ## License
 
 MIT or Apache-2.0, at your option.
+
+The built library also contains the Rust crates it's made of and Rust's
+standard library, whose licences ask that their notices go with it.
+`THIRD-PARTY-NOTICES.txt` has them all, and an install puts it in
+`share/licenses/mitsuami` with libmitsuami's own licences: a package that
+carries the library should carry that folder too. After `Cargo.lock` or the
+Rust toolchain changes, `packaging/notices.py` writes it again (it needs
+[cargo-about](https://github.com/EmbarkStudios/cargo-about)); the packaging
+test fails when it's out of date.

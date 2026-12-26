@@ -216,6 +216,9 @@ install(DIRECTORY "${_stage}/include/mitsuami" DESTINATION "${CMAKE_INSTALL_INCL
 install(FILES "${_stage}/include/mitsuami/mitsuami.hpp" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/mitsuami"
   COMPONENT mitsuami++ ${_made_by})
 install(DIRECTORY "${_stage}/share/mitsuami/registry" DESTINATION "${CMAKE_INSTALL_DATADIR}/mitsuami" ${_made_by})
+# What a binary carries: libmitsuami's licences, and those of what's in it.
+install(FILES LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.txt
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/mitsuami")
 
 include(CMakePackageConfigHelpers)
 set(_cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/mitsuami")
