@@ -98,6 +98,12 @@ They hold the same files: `libmitsuami` runs on Kirigami in KDE wherever
 Qt and Kirigami happen to be installed, and `libmitsuami-with-kirigami`
 makes sure they are.
 
+Building the shim needs Qt 6.5 or newer, and running on it Kirigami 6.13
+or newer (Debian 13's). The shim also needs a Qt no older than the minor
+version it was built against: built against Qt 6.12, it doesn't load on Qt
+6.8, and the app runs on GTK there. Build a library meant for several
+distributions against the oldest Qt it should run on.
+
 ```sh
 cmake -S . -B build
 cmake --build build
