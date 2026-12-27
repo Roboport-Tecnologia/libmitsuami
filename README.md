@@ -81,6 +81,11 @@ toolkit of every platform the app ships on. `mimiGetToolkit` says which an app r
 each toolkit's native extension refuses its calls when the other runs.
 CMake's `MITSUAMI_KDE` and Meson's and make's `kde` are the `kde` variant.
 
+WinUI needs the Windows App Runtime (2.4 or later) installed, and Windows 11
+24H2, or Windows 10 1809 for an app packaged as MSIX. Elsewhere Windows'
+default library refuses to start and says why, and `win32-fallback` runs on
+Win32: use it for an unpackaged app that should open on older versions too.
+
 `gtk-kde` links GTK 4 and libadwaita, not Qt. Its Kirigami shim, a library
 of its own linked against Qt, is carried inside it and loaded as an app
 starts on Kirigami. In a KDE session the app runs on Kirigami where Qt's
