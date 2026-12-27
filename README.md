@@ -84,7 +84,10 @@ CMake's `MITSUAMI_KDE` and Meson's and make's `kde` are the `kde` variant.
 WinUI needs the Windows App Runtime (2.4 or later) installed, and Windows 11
 24H2, or Windows 10 1809 for an app packaged as MSIX. Elsewhere Windows'
 default library refuses to start and says why, and `win32-fallback` runs on
-Win32: use it for an unpackaged app that should open on older versions too.
+Win32. That variant is an app's own choice, for one known to work on Win32
+too: nothing tells whether an app uses what only WinUI has, so falling back
+could run it broken. A package that carries the library for any app should
+carry the default one.
 
 `gtk-kde` links GTK 4 and libadwaita, not Qt. Its Kirigami shim, a library
 of its own linked against Qt, is carried inside it and loaded as an app
