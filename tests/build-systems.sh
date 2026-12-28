@@ -286,9 +286,9 @@ if [ $windows = 0 ]; then
 
     # The wrappers, run: tests/helpers.c, tests/cxx17.cpp, tests/requests.cpp, tests/callbacks.cpp,
     # tests/tweaks.cpp, tests/embedded.cpp and (with extras) tests/extras_helpers.c and tests/extras.cpp make a
-    # window and exit on a timer. On Linux, on a Broadway display (GTK's in-memory one) so nothing opens on the
-    # desktop, and with both toolkits tests/tweaks.cpp on Qt's offscreen one too; on macOS, AppKit has no such
-    # display, so their windows show for a moment.
+    # window and exit on a timer. On Linux nothing opens on the desktop: GTK's are on a Broadway display (its
+    # in-memory one), Qt's on its offscreen one, and a library with both toolkits runs them on each. On macOS,
+    # AppKit has no such display, so their windows show for a moment.
     ${CC:-cc} -std=c99 $strict -o "$work/make/example/helpers" "$root/tests/helpers.c" $(pc --cflags --libs mitsuami) \
         || fail "tests/helpers.c doesn't build"
     ${CXX:-c++} -std=c++17 $strict -o "$work/make/example/cxx17" "$root/tests/cxx17.cpp" $(pc --cflags --libs mitsuami++) \
@@ -331,13 +331,17 @@ if [ $windows = 0 ]; then
             sleep 0.1
         done
         for test in $wrapper_tests; do
-            XDG_RUNTIME_DIR=$runtime GDK_BACKEND=broadway BROADWAY_DISPLAY=$display \
+            XDG_RUNTIME_DIR=$runtime GDK_BACKEND=broadway BROADWAY_DISPLAY=$display QT_QPA_PLATFORM=offscreen \
                 LD_LIBRARY_PATH="$work/make/prefix/lib" \
                 timeout 60 "$work/make/example/$test" || fail "tests/$test failed"
         done
         if [ "$built" = gtk-kde ]; then
-            MITSUAMI_BACKEND=kirigami QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="$work/make/prefix/lib" \
-                timeout 60 "$work/make/example/tweaks" || fail "tests/tweaks failed on Qt"
+            for test in $wrapper_tests; do
+                XDG_RUNTIME_DIR=$runtime MITSUAMI_BACKEND=kirigami QT_QPA_PLATFORM=offscreen \
+                    LD_LIBRARY_PATH="$work/make/prefix/lib" \
+                    timeout 60 "$work/make/example/$test" || fail "tests/$test failed on Kirigami"
+            done
+            echo "ok: the wrappers run on Kirigami"
         fi
         echo "ok: the wrappers run"
     elif [ "$(uname -s)" = Darwin ]; then

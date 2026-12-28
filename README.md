@@ -558,14 +558,14 @@ make and Meson through pkg-config, CMake through `find_package`,
 `add_subdirectory` and FetchContent, and Meson as a subproject. It builds
 the counters as strict C99 and C11 and as C++20, and runs
 the wrappers' tests (`tests/`: each makes a window and checks what the
-wrappers did): on Linux on a Broadway display, GTK's in-memory one, where
-`gtk4-broadwayd` is installed, and on macOS and Windows on the desktop,
+wrappers did): on Linux, where `gtk4-broadwayd` is installed, GTK's on a
+Broadway display, its in-memory one, and Kirigami's on Qt's offscreen one (a
+library with both toolkits runs them on each), and on macOS and Windows on the desktop,
 where their windows show for a moment. They are `helpers.c` (the C
 helpers), `cxx17.cpp` (C++17's chained setters), `requests.cpp` (handlers,
 awaiting, cancelling), `callbacks.cpp` (rows, cells and drawing by
 lambdas, the node methods), `tweaks.cpp` (the running toolkit's tweak by
-a lambda, kept and freed; with both Linux toolkits on Qt's offscreen
-display too), `embedded.cpp` (a host's loop), `paths.cpp`
+a lambda, kept and freed), `embedded.cpp` (a host's loop), `paths.cpp`
 (`toApiPath` and `fromApiPath`, no display) and, with extras,
 `extras_helpers.c` and `extras.cpp`. Where clang-format and clang-tidy are
 installed it also checks the installed wrappers are formatted and that the
