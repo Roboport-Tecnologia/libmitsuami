@@ -334,14 +334,25 @@ if [ $windows = 0 ]; then
             fi
             sleep 0.1
         done
+        # Only the toolkit asked for has a display it can start on, so a test can't pass on the other.
+        no_display=:99
+        no_platform=none
+        if [ "$built" = kde ]; then
+            gtk_display=$no_display
+            qt_platform=offscreen
+        else
+            gtk_display=$display
+            qt_platform=$no_platform
+        fi
         for test in $wrapper_tests; do
-            XDG_RUNTIME_DIR=$runtime GDK_BACKEND=broadway BROADWAY_DISPLAY=$display QT_QPA_PLATFORM=offscreen \
+            XDG_RUNTIME_DIR=$runtime GDK_BACKEND=broadway BROADWAY_DISPLAY=$gtk_display QT_QPA_PLATFORM=$qt_platform \
                 LD_LIBRARY_PATH="$work/make/prefix/lib" \
                 timeout 60 "$work/make/example/$test" || fail "tests/$test failed"
         done
         if [ "$built" = gtk-kde ]; then
             for test in $wrapper_tests; do
-                XDG_RUNTIME_DIR=$runtime MITSUAMI_BACKEND=kirigami QT_QPA_PLATFORM=offscreen \
+                XDG_RUNTIME_DIR=$runtime GDK_BACKEND=broadway BROADWAY_DISPLAY=$no_display \
+                    MITSUAMI_BACKEND=kirigami QT_QPA_PLATFORM=offscreen \
                     LD_LIBRARY_PATH="$work/make/prefix/lib" \
                     timeout 60 "$work/make/example/$test" || fail "tests/$test failed on Kirigami"
             done
