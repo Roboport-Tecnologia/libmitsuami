@@ -1,9 +1,25 @@
 # libmitsuami
 
-The library a C or C++ app links to use mitsuami: one shared library
-with its headers, installed for CMake, Meson, pkg-config and make. It
-offers three ways to write an app, from the most convenient to the raw
-API:
+Native desktop apps in C and C++.
+[mitsuami](https://github.com/Roboport-Tecnologia/mitsuami) shows one UI with
+each platform's own controls: AppKit on macOS, WinUI 3 on Windows, and GTK 4
+or KDE's Kirigami on Linux. It's written in Rust, and libmitsuami is its C API
+as one shared library, with C and C++ wrappers, for CMake, Meson, pkg-config
+and make.
+
+It's for C and C++ apps, and for bindings to other languages. C#, Python and
+Go have theirs: [mitsuamia](https://github.com/Roboport-Tecnologia/mitsuamia),
+[pymitsuami](https://github.com/Roboport-Tecnologia/pymitsuami) and
+[gomitsuami](https://github.com/Roboport-Tecnologia/gomitsuami). In Rust, use
+mitsuami itself.
+
+<!-- 3.0: status, and every "c-api" link below. -->
+**Status:** not released. You build it from this repository, which takes
+mitsuami from its `c-api` branch until mitsuami 3.0.0 is out, and that has no
+date yet. The API can still change until then.
+[Where it has run](#where-it-has-run) says what is tested.
+
+There are three ways to write an app, from the most convenient to the raw API:
 
 | Header | For |
 |---|---|
@@ -13,6 +29,8 @@ API:
 
 The wrappers are generated here from the API's registry, so they cover
 every call, extensions' included, and stay in step with it.
+
+A counter in C++20:
 
 ```cpp
 #include <mitsuami/mitsuami.hpp>
@@ -33,7 +51,9 @@ int main() {
 }
 ```
 
-`examples/counter/` has this counter written all three ways.
+`examples/counter/` has this counter written all three ways. In C++17 the
+create infos take chained setters instead of `.title = …`
+([C++](#c)).
 
 ## libmitsuami, not mitsuami-ffi
 
@@ -52,10 +72,39 @@ beside it, on mitsuami's `c-api` branch until it's released.
 
 ## Getting started
 
-Building needs Rust (the version in `rust-toolchain.toml`) and a C
-compiler: on Windows, Visual Studio's (MSVC). On Linux, the GTK 4 and
-libadwaita development files, and Qt 6's and Kirigami's (but with the `gtk`
-variant): Linux's default library carries a Kirigami shim built against Qt.
+You need Rust, through [rustup](https://rustup.rs), which picks the version in
+`rust-toolchain.toml`, a C compiler, and CMake 3.21, Meson 1.1 or GNU make.
+Each platform also needs:
+
+| Platform | To build | To run |
+|---|---|---|
+| Linux | The development files of GTK 4.10, libadwaita 1.4 and Qt 6.5, or later: Qt Quick Controls and Widgets included, and Qt's private headers where a distribution packages them apart. The `gtk` [variant](#toolkits) needs no Qt. | GTK 4 and libadwaita. On Kirigami, Qt, Kirigami 6.13 or later and `qqc2-desktop-style` too. |
+| macOS | Xcode's command line tools | macOS 11 or later |
+| Windows | Visual Studio's C++ tools (MSVC), from a developer prompt | The Windows App Runtime 2.4 or later, and Windows 11 24H2, or Windows 10 1809 for an app packaged as MSIX |
+
+`packaging/release-linux/Containerfile` has the Linux packages by their Debian
+13 names.
+
+```sh
+git clone https://github.com/Roboport-Tecnologia/libmitsuami
+cd libmitsuami
+cmake -S . -B build
+cmake --build build
+cmake --install build --prefix /usr/local   # or a folder of yours, given to the app as CMAKE_PREFIX_PATH
+```
+
+Then, in the app's `CMakeLists.txt`:
+
+```cmake
+find_package(mitsuami 1.0 REQUIRED COMPONENTS mitsuami++)
+target_link_libraries(app PRIVATE mitsuami::mitsuami++)   # C: mitsuami::mitsuami
+target_compile_features(app PRIVATE cxx_std_20)           # for the counter above
+```
+
+Meson, make and pkg-config, and CMake as a subproject, are under
+[Building with it](#building-with-it).
+
+## Toolkits
 
 The library is built for the platform's toolkits (on Linux `gtk-kde`,
 elsewhere WinUI 3 or AppKit) unless the packaging's toolkit option names a
@@ -77,12 +126,11 @@ a `MimiToolkitSelectionInfo` chained to its create info lists those it
 allows (`mimi::ToolkitSelectionInfo` and `mimi::ToolkitFlagBits` in C++),
 and the library chooses among those, `MITSUAMI_BACKEND` too. It fails with
 `MIMI_ERROR_FEATURE_UNSUPPORTED` when none can run, so the list names every
-toolkit of every platform the app ships on. `mimiGetToolkit` says which an app runs on, and
-each toolkit's native extension refuses its calls when the other runs.
-CMake's `MITSUAMI_KDE` and Meson's and make's `kde` are the `kde` variant.
+toolkit of every platform the app ships on. `mimiGetToolkit` says which an app
+runs on, and each toolkit's native extension refuses its calls when the other
+runs. CMake's `MITSUAMI_KDE` and Meson's and make's `kde` are the `kde` variant.
 
-WinUI needs the Windows App Runtime (2.4 or later) installed, and Windows 11
-24H2, or Windows 10 1809 for an app packaged as MSIX. Elsewhere Windows'
+Where WinUI can't run ([what it needs](#getting-started)), Windows'
 default library refuses to start and says why, and `win32-fallback` runs on
 Win32. That variant is an app's own choice, for one known to work on Win32
 too: nothing tells whether an app uses what only WinUI has, so falling back
@@ -94,8 +142,8 @@ of its own linked against Qt, is carried inside it and loaded as an app
 starts on Kirigami. In a KDE session the app runs on Kirigami where Qt's
 libraries load and Kirigami's QML modules and KDE's style
 (`qqc2-desktop-style`) are installed. Elsewhere it runs on GTK, and in KDE
-it warns why ("running on GTK, as Kirigami can't run here: …"). One build is
-packaged two ways on Linux:
+it warns why ("running on GTK, as Kirigami can't run here: …"). There are no
+distribution packages yet. Whoever makes them can package one build two ways:
 
 | Package | Depends on | Conflicts with |
 | --- | --- | --- |
@@ -106,37 +154,25 @@ They hold the same files: `libmitsuami` runs on Kirigami in KDE wherever
 Qt and Kirigami happen to be installed, and `libmitsuami-with-kirigami`
 makes sure they are.
 
-Building the shim needs Qt 6.5 or newer, and running on it Kirigami 6.13
-or newer (Debian 13's). The shim also needs a Qt no older than the minor
-version it was built against: built against Qt 6.12, it doesn't load on Qt
-6.8, and the app runs on GTK there. Build a library meant for several
-distributions against the oldest Qt it should run on:
+The shim needs a Qt no older than the minor version it was built against. One
+built against Qt 6.12 doesn't load on Qt 6.8, and the app runs on GTK there.
+Build a library meant for several distributions against the oldest Qt it
+should run on:
 `packaging/release-linux.sh` does, in a Debian 13 container (it needs
 podman), and leaves an install as
 `target/release-linux/out/libmitsuami-<version>-linux-<arch>.tar.xz`. That
 library needs glibc 2.34, and Qt 6.8 to run on Kirigami.
 
-```sh
-cmake -S . -B build
-cmake --build build
-cmake --install build --prefix /usr/local
-```
-
-```cmake
-find_package(mitsuami 1.0 REQUIRED COMPONENTS mitsuami++)
-target_link_libraries(app PRIVATE mitsuami::mitsuami++)   # C: mitsuami::mitsuami
-```
-
-Meson, make and pkg-config, and CMake as a subproject, are under
-[Building with it](#building-with-it).
-
 ## What the library holds
 
-The core (`mitsuami-ffi`), this platform's extensions
-(`mitsuami-ffi-platform`: `MIMI_ROP_gtk_native` or `MIMI_ROP_qt_native`,
-`MIMI_ROP_appkit_native`, `MIMI_ROP_winui_native`, the GPU surfaces'
-handles and `MIMI_ROP_testing`, with which a test drives an app as its
-user would). That's all the library holds.
+The core (`mitsuami-ffi`) and this platform's extensions
+(`mitsuami-ffi-platform`). Those are a native extension for each toolkit it's
+built with (`MIMI_ROP_gtk_native`, `MIMI_ROP_qt_native`,
+`MIMI_ROP_appkit_native`, `MIMI_ROP_winui_native`, `MIMI_ROP_win32_native`),
+the GPU surfaces' handles (`MIMI_ROP_wayland_surface`, `MIMI_ROP_xlib_surface`,
+`MIMI_ROP_xcb_surface`, `MIMI_ROP_appkit_surface`, `MIMI_ROP_win32_surface`)
+and `MIMI_ROP_testing`, with which a test drives an app as its user would.
+That's all the library holds.
 
 Every other extension is a plug-in: a library of its own, written on the
 C API alone, which libmitsuami loads as an app runs, from the folders of
@@ -150,14 +186,15 @@ there are (`mimiEnumerateInstanceExtensionProperties`) and enables those
 it needs. An app that ships a plug-in elsewhere loads it itself
 (`mimiLoadExtensionLibrary`).
 
-`MIMI_ROP_extras`, mitsuami-extras' widgets, is one, from
-`mitsuami-extras-ffi`. It's built with libmitsuami and installed beside
-it by default, with its header and wrappers, so an install has it unless
-it's turned off (`MITSUAMI_EXTRAS=OFF`, `-Dextras=false`, `make
+`MIMI_ROP_extras`,
+[mitsuami-extras](https://github.com/Roboport-Tecnologia/mitsuami-extras)'
+widgets, is one, from `mitsuami-extras-ffi`. It's built with libmitsuami and
+installed beside it by default, with its header and wrappers, so an install
+has it unless it's turned off (`MITSUAMI_EXTRAS=OFF`, `-Dextras=false`, `make
 EXTRAS=0`, Cargo's `--no-default-features`), or whoever packages
 libmitsuami puts `mitsuami/extensions/libmitsuami_extras.so` in a package
-of its own. bemtvi's editor (`MIMI_BTV_editor`, `libmimi_btv`) is
-another, which bemtvi ships.
+of its own. [bemtvi](https://github.com/bemtvi/bemtvi)'s editor
+(`MIMI_BTV_editor`, `libmimi_btv`) is another, which bemtvi ships.
 
 ## What gets installed
 
@@ -169,16 +206,14 @@ another, which bemtvi ships.
 | Registry | `share/mitsuami/registry/`: `mimi.xml` and a fragment per extension, for generating bindings | same | same |
 | CMake | `lib/cmake/mitsuami/` | same | same |
 | pkg-config | `lib/pkgconfig/mitsuami.pc` and `mitsuami++.pc` | same | same |
+| Licences | `share/licenses/mitsuami/`: libmitsuami's, and `THIRD-PARTY-NOTICES.txt` ([License](#license)) | same | same |
 
 libmitsuami's version is the C API's (`MIMI_CURRENT_API_VERSION`), and
 the soname is its major: 1.x is `.so.1`. Breaking the API is a new major
 (`.so.2`), so an app keeps loading the API it was built against, and
 new functions come with a new minor. On macOS the library's
 compatibility version is `<major>.<minor>.0`, so an app won't load a
-release older than the one it was built against. macOS is tested
-(2026-12-12, again 2026-12-13, macOS 26.7, Apple clang 21): the packaging test passes
-there, with and without extras, every way of building `hello`, and the
-wrappers' tests, embedded mode's included, run on AppKit.
+release older than the one it was built against.
 
 Every platform's extension headers are installed, as Vulkan's are: they
 need no platform headers. Which extensions a library holds is asked at
@@ -186,16 +221,30 @@ run time, with `mimiEnumerateInstanceExtensionProperties`, and an
 extension is enabled by name when the instance is made.
 
 On Windows, CMake and Meson build it with MSVC; the Makefile is for
-Unix. Windows is tested (2026-12-14, Windows 11, Visual Studio 2022):
-the packaging test passes there, with and without extras, every way of
-building `hello` (each finds extras' plug-in beside it), and the wrappers' tests, run on WinUI, embedded mode's
-included (WinUI refuses it, and the test checks that). The DLL goes
-in `bin`, as a program finds it next to itself or on `PATH`. It's
-built as `mitsuami.dll`. Don't rename it: its import library records
-that name.
+Unix. The DLL goes in `bin`, as a program finds it next to itself or on
+`PATH`. It's built as `mitsuami.dll`. Don't rename it: its import library
+records that name.
 
-Define `MIMI_STATIC` before including the header when linking
-statically on Windows. Without it, `MIMI_API` is `dllimport`.
+libmitsuami is only ever a shared library. `MIMI_STATIC`, which the header
+reads on Windows, is for a library of your own that links the C API in
+statically: without it, `MIMI_API` is `dllimport`.
+
+## Where it has run
+
+[The packaging test](#testing-the-packaging) builds and installs the library
+with each build system, builds programs against the installs and runs them. It
+last passed, with and without extras:
+
+| Platform | Toolkits | When |
+|---|---|---|
+| Linux (Arch, Qt 6.12) | GTK and Kirigami | 2026-12-28, at `2d8e719` |
+| macOS 26.7 (Apple M1) | AppKit | 2026-12-28, at `7064ea4` |
+| Windows 11 (build 26300, Visual Studio 2022) | WinUI and Win32 | 2026-12-28, at `bbdf479` |
+
+The library `packaging/release-linux.sh` builds has also run pymitsuami's tests
+on Fedora 42, 43 and 45 and Debian 13 (2026-12-28, at `677523e`). One test
+fails, on Debian 13's Kirigami: a sidebar folded away in a narrow window still takes
+a key. The BSDs haven't been tried.
 
 ## The wrappers
 
@@ -203,8 +252,8 @@ statically on Windows. Without it, `MIMI_API` is `dllimport`.
 source by mitsuami-ffi-gen, and the wrappers from the registry here;
 none is written by hand. `examples/hello/hello.c` is the smallest
 program: it prints the library's API version, its toolkit and its
-extensions. Each
-other folder in `examples/` builds it one way.
+extensions. The folders of `examples/` named after a build system build it
+that way.
 
 ### The helpers
 
@@ -272,7 +321,8 @@ instance is made, as for any call of its.
 
 `mitsuami/mitsuami.hpp` is to the C API what Vulkan-Hpp is to Vulkan:
 header-only C++17, generated from the registry as the helpers are
-(`gen/src/hpp.rs`), in the namespace `mimi`.
+(`gen/src/hpp.rs`), in the namespace `mimi`. The examples here are C++20, for
+its designated initialisers (`.title = …`).
 
 ```cpp
 mimi::App app{{.id = "com.example.Counter", .name = "Counter"}};
@@ -333,8 +383,8 @@ return app.run();
   `mimi::toApiPath` and `mimi::fromApiPath` convert, for a create info's
   path fields, whose string must outlive the struct.
 - The calls that take nothing are functions of the namespace:
-  `mimi::getToolkit()` (a `mimi::Toolkit`: which toolkit the library was
-  built for, to pick icon names by) and `mimi::getApiVersion()`. So are
+  `mimi::getToolkit()` (a `mimi::Toolkit`: which toolkit the app runs on,
+  to pick icon names by) and `mimi::getApiVersion()`. So are
   the C API's helpers, with its enums: `mimi::lengthPercent(50)`,
   `mimi::lengthSpacing(mimi::Spacing::eMd)`,
   `mimi::colorSemantic(mimi::SemanticColor::eAccent)`.
@@ -547,7 +597,7 @@ header rebuilds. Without a build script:
 
 ```sh
 tests/build-systems.sh            # and again with --no-extras
-tests/build-systems.sh --toolkit gtk-kde   # a variant, with each build system
+tests/build-systems.sh --toolkit gtk   # a variant, with each build system
 ```
 
 It builds and installs the library with make, CMake and Meson into a
@@ -583,8 +633,8 @@ below it, and past Windows' 260 Git fails with "path too long", unless
 `git config --global core.longpaths true` or Windows' `LongPathsEnabled`
 policy lifts the limit. It skips make and builds the counters and
 the wrappers' tests with MSVC (its default C, C11 and C17, and C++20). It also
-checks the soname, the links, the headers, the registry, the extensions
-the library lists, and that every version matches `Cargo.toml`, the API
+checks the soname, the links, the headers, the registry, the licences, the
+extensions the library lists, and that every version matches `Cargo.toml`, the API
 version the library reports included.
 
 ## Formatting and linting
