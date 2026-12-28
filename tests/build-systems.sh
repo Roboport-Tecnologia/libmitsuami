@@ -216,9 +216,13 @@ if [ $windows = 0 ]; then
         TOOLKIT="$variant" install PREFIX="$work/make/prefix"
     check_install "$work/make/prefix"
     mkdir -p "$work/make/example"
+    # In a copy: it builds in its own folder, which two runs from one checkout would share.
+    rm -rf "$work/make/src"
+    mkdir -p "$work/make/src"
+    cp -R "$root/examples/make" "$root/examples/hello" "$work/make/src/"
     PKG_CONFIG_PATH="$work/make/prefix/lib/pkgconfig" \
-        make -C "$root/examples/make" -B hello
-    mv "$root/examples/make/hello" "$work/make/example/hello"
+        make -C "$work/make/src/make" -B hello
+    mv "$work/make/src/make/hello" "$work/make/example/hello"
     run "$work/make/example/hello" "$work/make/prefix/lib"
     # Both toolkits' native extensions, and the other toolkit when it's asked
     # for.
