@@ -122,7 +122,9 @@ code.
   generates, where it's installed, and the test checks the installed
   wrappers are formatted and pass the analyzer through what includes them.
 - After touching the packaging, run `tests/build-systems.sh` and
-  `tests/build-systems.sh --no-extras`.
+  `tests/build-systems.sh --no-extras`, and on Linux also
+  `tests/build-systems.sh --toolkit gtk` and
+  `tests/build-systems.sh --toolkit kde`.
 - Other sessions work beside this one: mitsuami's c-api branch has its
   own, and the C showcase and SourceGit ports send their gaps here. A gap
   in the C API or registry goes to the c-api session with the case and a
